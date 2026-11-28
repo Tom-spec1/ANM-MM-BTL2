@@ -1,0 +1,49 @@
+{
+  "mssv": "2400123",
+  "subnets": {
+    "dmz": "10.123.1.0/24",
+    "internal": "10.123.2.0/24",
+    "external": "10.123.3.0/24",
+    "vpn": "10.123.4.0/24"
+  },
+  "gateways": {
+    "dmz": "10.123.1.254",
+    "internal": "10.123.2.254",
+    "external": "10.123.3.254"
+  },
+  "hosts": {
+    "web": "10.123.1.10",
+    "office": "10.123.2.10",
+    "outside": "10.123.3.10",
+    "remote": "10.123.3.20"
+  },
+  "vpn_server": "10.123.4.1",
+  "vpn_client": "10.123.4.2",
+  "vpn_port": 51820,
+  "rules": [
+    [
+      "external",
+      "dmz",
+      "web",
+      8080
+    ],
+    [
+      "internal",
+      "dmz",
+      "web",
+      8080
+    ],
+    [
+      "internal",
+      "external",
+      "outside",
+      8080
+    ],
+    [
+      "vpn",
+      "internal",
+      "office",
+      8080
+    ]
+  ]
+}

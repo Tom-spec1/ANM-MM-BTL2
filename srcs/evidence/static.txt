@@ -1,0 +1,13 @@
+test_addresses (test_static.ConfigTests.test_addresses) ... ok
+test_generated_files (test_static.ConfigTests.test_generated_files) ... ok
+test_input (test_static.ConfigTests.test_input) ... ok
+test_isolation (test_static.ConfigTests.test_isolation) ... ok
+test_live_cases (test_static.ConfigTests.test_live_cases) ... ok
+test_mssv_formula (test_static.ConfigTests.test_mssv_formula) ... ok
+test_mssv_invalid (test_static.ConfigTests.test_mssv_invalid) ... ok
+test_policy_matrix (test_static.ConfigTests.test_policy_matrix) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.002s
+
+OK

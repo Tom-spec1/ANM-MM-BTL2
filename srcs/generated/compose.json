@@ -1,0 +1,228 @@
+{
+  "name": "btl21",
+  "services": {
+    "firewall": {
+      "image": "btl21-lab:local",
+      "build": {
+        "context": ".."
+      },
+      "command": [
+        "firewall"
+      ],
+      "network_mode": "none",
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "volumes": [
+        "./plan.json:/lab/plan.json:ro",
+        "./firewall.nft:/lab/firewall.nft:ro",
+        "server_keys:/keys:ro"
+      ],
+      "cap_add": [
+        "NET_ADMIN"
+      ],
+      "sysctls": {
+        "net.ipv4.ip_forward": "1"
+      },
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "test -f /tmp/ready && nft list table inet lab >/dev/null && wg show wg0 >/dev/null"
+        ],
+        "interval": "2s",
+        "timeout": "2s",
+        "retries": 20,
+        "start_period": "2s"
+      }
+    },
+    "web": {
+      "image": "btl21-lab:local",
+      "build": {
+        "context": ".."
+      },
+      "command": [
+        "web"
+      ],
+      "network_mode": "none",
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "volumes": [
+        "./plan.json:/lab/plan.json:ro"
+      ],
+      "cap_add": [
+        "NET_ADMIN"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "test -f /tmp/ready && curl -fsS --max-time 1 http://127.0.0.1:8080/ >/dev/null && curl -fsS --max-time 1 http://127.0.0.1:9090/ >/dev/null"
+        ],
+        "interval": "2s",
+        "timeout": "2s",
+        "retries": 20,
+        "start_period": "2s"
+      }
+    },
+    "office": {
+      "image": "btl21-lab:local",
+      "build": {
+        "context": ".."
+      },
+      "command": [
+        "office"
+      ],
+      "network_mode": "none",
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "volumes": [
+        "./plan.json:/lab/plan.json:ro"
+      ],
+      "cap_add": [
+        "NET_ADMIN"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "test -f /tmp/ready && curl -fsS --max-time 1 http://127.0.0.1:8080/ >/dev/null && curl -fsS --max-time 1 http://127.0.0.1:9090/ >/dev/null"
+        ],
+        "interval": "2s",
+        "timeout": "2s",
+        "retries": 20,
+        "start_period": "2s"
+      }
+    },
+    "outside": {
+      "image": "btl21-lab:local",
+      "build": {
+        "context": ".."
+      },
+      "command": [
+        "outside"
+      ],
+      "network_mode": "none",
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "volumes": [
+        "./plan.json:/lab/plan.json:ro"
+      ],
+      "cap_add": [
+        "NET_ADMIN"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "test -f /tmp/ready && curl -fsS --max-time 1 http://127.0.0.1:8080/ >/dev/null && curl -fsS --max-time 1 http://127.0.0.1:9090/ >/dev/null"
+        ],
+        "interval": "2s",
+        "timeout": "2s",
+        "retries": 20,
+        "start_period": "2s"
+      }
+    },
+    "remote": {
+      "image": "btl21-lab:local",
+      "build": {
+        "context": ".."
+      },
+      "command": [
+        "remote"
+      ],
+      "network_mode": "none",
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "volumes": [
+        "./plan.json:/lab/plan.json:ro",
+        "client_keys:/keys:ro"
+      ],
+      "cap_add": [
+        "NET_ADMIN"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "test -f /tmp/ready && wg show wg0 >/dev/null"
+        ],
+        "interval": "2s",
+        "timeout": "2s",
+        "retries": 20,
+        "start_period": "2s"
+      }
+    },
+    "keygen": {
+      "image": "btl21-lab:local",
+      "build": {
+        "context": ".."
+      },
+      "command": [
+        "keygen"
+      ],
+      "network_mode": "none",
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "volumes": [
+        "./plan.json:/lab/plan.json:ro",
+        "server_keys:/server",
+        "client_keys:/client"
+      ],
+      "profiles": [
+        "tools"
+      ]
+    },
+    "switch": {
+      "image": "btl21-lab:local",
+      "build": {
+        "context": ".."
+      },
+      "command": [
+        "switch"
+      ],
+      "network_mode": "none",
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "volumes": [
+        "./plan.json:/lab/plan.json:ro"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "test -f /tmp/ready"
+        ],
+        "interval": "2s",
+        "timeout": "2s",
+        "retries": 20,
+        "start_period": "2s"
+      }
+    }
+  },
+  "volumes": {
+    "server_keys": {},
+    "client_keys": {}
+  }
+}

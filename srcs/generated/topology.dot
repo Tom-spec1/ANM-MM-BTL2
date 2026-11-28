@@ -1,0 +1,6 @@
+digraph lab { graph [rankdir=TB, bgcolor="white", pad=0.2]; node [shape=box, style="rounded,filled", color="#30556b", fillcolor="#f0f5f8"];
+subgraph cluster_external {label="EXTERNAL | 10.123.3.0/24"; outside [label="Outside\n10.123.3.10"]; remote [label="Remote VPN\n10.123.3.20"];}
+fw [label="FIREWALL + WIREGUARD\nExternal: 10.123.3.254\nDMZ: 10.123.1.254\nInternal: 10.123.2.254\nwg0: 10.123.4.1"];
+subgraph cluster_dmz {label="DMZ | 10.123.1.0/24"; web [label="Web server\n10.123.1.10 | TCP 8080, 9090"];}
+subgraph cluster_internal {label="INTERNAL | 10.123.2.0/24"; office [label="Office server/client\n10.123.2.10 | TCP 8080, 9090"];}
+outside -> fw [label="TCP 8080"]; remote -> fw [label="UDP 51820"]; fw -> web; fw -> office; remote -> fw [style=dashed, color="#18775d", label="wg0 10.123.4.2"]; }
