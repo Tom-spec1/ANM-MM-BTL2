@@ -8,6 +8,6 @@ test_mssv_invalid (test_static.ConfigTests.test_mssv_invalid) ... ok
 test_policy_matrix (test_static.ConfigTests.test_policy_matrix) ... ok
 
 ----------------------------------------------------------------------
-Ran 8 tests in 0.002s
+Ran 8 tests in 0.019s
 
 OK

@@ -6,22 +6,22 @@ table inet lab {
   iifname "lo" accept
   ct state invalid counter drop
   ct state established,related accept
-  iifname "@external@" ip saddr 10.123.3.0/24 ip daddr 10.123.3.254 udp dport 51820 counter accept
+  iifname "@external@" ip saddr 10.20.3.0/24 ip daddr 10.20.3.254 udp dport 51820 counter accept
   counter name input_drop drop
  }
  chain forward {
   type filter hook forward priority 0; policy drop;
   ct state invalid counter drop
-  iifname "@dmz@" ip saddr != 10.123.1.0/24 counter name forward_drop drop
-  iifname "@internal@" ip saddr != 10.123.2.0/24 counter name forward_drop drop
-  iifname "@external@" ip saddr != 10.123.3.0/24 counter name forward_drop drop
-  iifname "@vpn@" ip saddr != 10.123.4.2/32 counter name forward_drop drop
+  iifname "@dmz@" ip saddr != 10.20.1.0/24 counter name forward_drop drop
+  iifname "@internal@" ip saddr != 10.20.2.0/24 counter name forward_drop drop
+  iifname "@external@" ip saddr != 10.20.3.0/24 counter name forward_drop drop
+  iifname "@vpn@" ip saddr != 10.20.4.2/32 counter name forward_drop drop
   meta nfproto ipv6 counter name forward_drop drop
   ct state established,related counter accept
-  iifname "@external@" oifname "@dmz@" ip saddr 10.123.3.0/24 ip daddr 10.123.1.10 tcp dport 8080 ct state new counter accept
-  iifname "@internal@" oifname "@dmz@" ip saddr 10.123.2.0/24 ip daddr 10.123.1.10 tcp dport 8080 ct state new counter accept
-  iifname "@internal@" oifname "@external@" ip saddr 10.123.2.0/24 ip daddr 10.123.3.10 tcp dport 8080 ct state new counter accept
-  iifname "@vpn@" oifname "@internal@" ip saddr 10.123.4.0/24 ip daddr 10.123.2.10 tcp dport 8080 ct state new counter accept
+  iifname "@external@" oifname "@dmz@" ip saddr 10.20.3.0/24 ip daddr 10.20.1.10 tcp dport 8080 ct state new counter accept
+  iifname "@internal@" oifname "@dmz@" ip saddr 10.20.2.0/24 ip daddr 10.20.1.10 tcp dport 8080 ct state new counter accept
+  iifname "@internal@" oifname "@external@" ip saddr 10.20.2.0/24 ip daddr 10.20.3.10 tcp dport 8080 ct state new counter accept
+  iifname "@vpn@" oifname "@internal@" ip saddr 10.20.4.0/24 ip daddr 10.20.2.10 tcp dport 8080 ct state new counter accept
   counter name forward_drop drop
  }
 }

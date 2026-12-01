@@ -4,7 +4,7 @@ Mô hình mạng doanh nghiệp gồm Internal, DMZ, External, tường lửa St
 
 **Kết quả nghiệm thu:** 8/8 kiểm thử tĩnh, 12/12 kiểm thử mạng thực tế; 6/6 container healthy.
 
-MSSV cấu hình mẫu: `2400123`. Dải DMZ: `10.123.1.0/24`.
+MSSV nhóm trưởng: `2433220`. Dải DMZ: `10.20.1.0/24`.
 
 ![Sơ đồ mạng](srcs/generated/topology.png)
 
