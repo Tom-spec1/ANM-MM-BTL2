@@ -174,6 +174,17 @@ class UnifiedTests(unittest.TestCase):
         self.assertEqual((lab.GEN/'suricata.yaml').read_text(), lab.render_suricata(p))
         self.assertEqual((lab.GEN/'topology.dot').read_text(), lab.render_dot(p))
 
+    def test_suricata_version_flag_consistent_with_release(self):
+        # Suricata 7 supports '-V'; '--version' caused startup failure
+        # after signature validation was already successful.
+        entry = (lab.ROOT / 'entry.py').read_text(encoding='utf-8')
+        labsrc = (lab.ROOT / 'lab.py').read_text(encoding='utf-8')
+        dockerfile = (lab.ROOT / 'Dockerfile').read_text(encoding='utf-8')
+        self.assertIn("run('suricata', '-V')", entry)
+        self.assertIn("['suricata', '-V']", labsrc)
+        self.assertIn('RUN suricata -V >/dev/null', dockerfile)
+        self.assertNotIn("'suricata', '--version'", entry + labsrc)
+
     def test_no_host_docker_user_iptables(self):
         for filename in ('entry.py','lab.py','topology.py'):
             source = (lab.ROOT / filename).read_text()

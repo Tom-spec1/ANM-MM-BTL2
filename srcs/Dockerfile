@@ -6,6 +6,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     suricata jq nmap hping3 && \
     rm -rf /var/lib/apt/lists/* && \
     mkdir -p /lab /var/log/suricata
+# Validate the Suricata CLI used by the runtime before any lab is started.
+RUN suricata -V >/dev/null
 WORKDIR /lab
 COPY entry.py /lab/entry.py
 ENTRYPOINT ["python3", "/lab/entry.py"]

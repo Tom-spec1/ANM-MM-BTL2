@@ -115,7 +115,7 @@ def firewall():
     cfg = '/lab/suricata.yaml'
     rules = '/lab/local.rules'
     run('suricata', '-T', '-c', cfg, '-S', rules, '-l', str(logs))
-    version = run('suricata', '--version')
+    version = run('suricata', '-V')
     print('Using ' + version, flush=True)
     # No host-level DOCKER-USER/iptables modifications. Suricata is a child of
     # the firewall PID1 and handles the NFQUEUE for forwarded TCP packets.

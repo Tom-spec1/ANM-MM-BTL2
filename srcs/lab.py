@@ -360,7 +360,7 @@ def run_tests(p, suite):
         ('firewall', 'firewall', ['nft', 'list', 'table', 'inet', 'lab']),
         ('route', 'remote', ['ip', 'route', 'get', p['hosts']['office']]),
         ('vpn', 'remote', ['wg', 'show', 'wg0']),
-        ('suricata_version', 'firewall', ['suricata', '--version'])]:
+        ('suricata_version', 'firewall', ['suricata', '-V'])]:
         data = dc('exec', '-T', service, *command, capture=True, check=False)
         evidence[name] = data.stdout[:12000]
     out = ROOT / 'evidence'
