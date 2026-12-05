@@ -261,7 +261,16 @@ def base_tests(p, results):
         for port in (8080, 9090):
             got = curl_from(src, '127.0.0.1', port=port)
             if got.returncode or got.stdout.strip() != src:
-                raise RuntimeError(f'Listener preflight failed at {src}:{port}')
+                # A failed readiness check must explain *why* it failed:
+                # no container, refused connection, unexpected HTTP body, etc.
+                state = dc('ps', '-a', check=False, capture=True)
+                logs = dc('logs', '--tail', '30', src, check=False, capture=True)
+                raise RuntimeError(
+                    f'Listener preflight failed at {src}:{port}\n'
+                    f'curl_rc={got.returncode}; stdout={got.stdout.strip()[:200]!r}; '
+                    f'stderr={got.stderr.strip()[:400]!r}\n'
+                    f'Compose status:\n{(state.stdout + state.stderr)[-1800:]}\n'
+                    f'{src} logs:\n{(logs.stdout + logs.stderr)[-2400:]}')
     for ident, src, dst, port, expected in CASES:
         before = counter('forward_drop')
         got = curl_from(src, p['hosts'][dst], port=port)
@@ -411,6 +420,11 @@ def main():
                 dc('--profile', 'siem', 'up', '-d', '--no-build', 'elasticsearch', 'filebeat', 'kibana')
             print(f'Unified Firewall + WireGuard + Suricata {args.mode.upper()} ready. SIEM: {args.siem}', flush=True)
         except BaseException:
+            # Capture the failing service logs BEFORE tearing down this lab.
+            failed = dc('logs', '--tail', '40', 'firewall', 'web', 'remote',
+                        'office', check=False, capture=True)
+            print('Unified startup diagnostics:\n' +
+                  (failed.stdout + failed.stderr)[-5000:], file=sys.stderr)
             # Roll back only our own Compose stack (never host firewall).
             dc('--profile', 'siem', 'down', '--remove-orphans', check=False)
             raise
