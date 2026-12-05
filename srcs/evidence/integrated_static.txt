@@ -1,0 +1,24 @@
+test_attack_suite_has_cleans_and_hits (test_static.UnifiedTests.test_attack_suite_has_cleans_and_hits) ... ok
+test_compose_isolated_core (test_static.UnifiedTests.test_compose_isolated_core) ... ok
+test_dynamic_dmz_mssv (test_static.UnifiedTests.test_dynamic_dmz_mssv) ... ok
+test_extended_signatures_and_unique_ids (test_static.UnifiedTests.test_extended_signatures_and_unique_ids) ... ok
+test_firewall_default_drop (test_static.UnifiedTests.test_firewall_default_drop) ... ok
+test_generator_outputs_match (test_static.UnifiedTests.test_generator_outputs_match) ... ok
+test_ips_ids_actions (test_static.UnifiedTests.test_ips_ids_actions) ... ok
+test_monitoring_separation (test_static.UnifiedTests.test_monitoring_separation) ... ok
+test_mssv_validation (test_static.UnifiedTests.test_mssv_validation) ... ok
+test_nfqueue_before_firewall_and_fail_closed (test_static.UnifiedTests.test_nfqueue_before_firewall_and_fail_closed) ... ok
+test_no_hardcoded_2_2_vmnet (test_static.UnifiedTests.test_no_hardcoded_2_2_vmnet) ... ok
+test_no_host_docker_user_iptables (test_static.UnifiedTests.test_no_host_docker_user_iptables) ... ok
+test_no_preexisting_evidence_overwrite (test_static.UnifiedTests.test_no_preexisting_evidence_overwrite) ... ok
+test_no_subnet_overlap (test_static.UnifiedTests.test_no_subnet_overlap) ... ok
+test_preserves_whitelist (test_static.UnifiedTests.test_preserves_whitelist) ... ok
+test_six_original_signatures_retained (test_static.UnifiedTests.test_six_original_signatures_retained) ... ok
+test_suricata_runs_inside_firewall (test_static.UnifiedTests.test_suricata_runs_inside_firewall) ... ok
+test_unique_host_addresses (test_static.UnifiedTests.test_unique_host_addresses) ... ok
+test_wireguard_handshake_not_queued (test_static.UnifiedTests.test_wireguard_handshake_not_queued) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 0.002s
+
+OK

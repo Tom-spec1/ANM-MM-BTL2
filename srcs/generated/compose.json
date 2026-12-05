@@ -1,8 +1,8 @@
 {
-  "name": "btl21",
+  "name": "btl2unified",
   "services": {
     "firewall": {
-      "image": "btl21-lab:local",
+      "image": "btl2-unified:local",
       "build": {
         "context": ".."
       },
@@ -19,10 +19,14 @@
       "volumes": [
         "./plan.json:/lab/plan.json:ro",
         "./firewall.nft:/lab/firewall.nft:ro",
-        "server_keys:/keys:ro"
+        "./suricata.yaml:/lab/suricata.yaml:ro",
+        "./local.rules:/lab/local.rules:ro",
+        "server_keys:/keys:ro",
+        "suricata_logs:/var/log/suricata"
       ],
       "cap_add": [
-        "NET_ADMIN"
+        "NET_ADMIN",
+        "NET_RAW"
       ],
       "sysctls": {
         "net.ipv4.ip_forward": "1"
@@ -30,16 +34,16 @@
       "healthcheck": {
         "test": [
           "CMD-SHELL",
-          "test -f /tmp/ready && nft list table inet lab >/dev/null && wg show wg0 >/dev/null"
+          "test -f /tmp/ready && nft list table inet lab >/dev/null && wg show wg0 >/dev/null && pgrep -f \"suricata.*-q 1\" >/dev/null"
         ],
-        "interval": "2s",
-        "timeout": "2s",
-        "retries": 20,
-        "start_period": "2s"
+        "interval": "3s",
+        "timeout": "3s",
+        "retries": 30,
+        "start_period": "4s"
       }
     },
     "web": {
-      "image": "btl21-lab:local",
+      "image": "btl2-unified:local",
       "build": {
         "context": ".."
       },
@@ -57,21 +61,22 @@
         "./plan.json:/lab/plan.json:ro"
       ],
       "cap_add": [
-        "NET_ADMIN"
+        "NET_ADMIN",
+        "NET_RAW"
       ],
       "healthcheck": {
         "test": [
           "CMD-SHELL",
-          "test -f /tmp/ready && curl -fsS --max-time 1 http://127.0.0.1:8080/ >/dev/null && curl -fsS --max-time 1 http://127.0.0.1:9090/ >/dev/null"
+          "test -f /tmp/ready && curl --noproxy \"*\" -fsS --max-time 2 http://127.0.0.1:8080/ >/dev/null && curl --noproxy \"*\" -fsS --max-time 2 http://127.0.0.1:9090/ >/dev/null"
         ],
-        "interval": "2s",
-        "timeout": "2s",
-        "retries": 20,
-        "start_period": "2s"
+        "interval": "3s",
+        "timeout": "3s",
+        "retries": 30,
+        "start_period": "4s"
       }
     },
     "office": {
-      "image": "btl21-lab:local",
+      "image": "btl2-unified:local",
       "build": {
         "context": ".."
       },
@@ -89,21 +94,22 @@
         "./plan.json:/lab/plan.json:ro"
       ],
       "cap_add": [
-        "NET_ADMIN"
+        "NET_ADMIN",
+        "NET_RAW"
       ],
       "healthcheck": {
         "test": [
           "CMD-SHELL",
-          "test -f /tmp/ready && curl -fsS --max-time 1 http://127.0.0.1:8080/ >/dev/null && curl -fsS --max-time 1 http://127.0.0.1:9090/ >/dev/null"
+          "test -f /tmp/ready && curl --noproxy \"*\" -fsS --max-time 2 http://127.0.0.1:8080/ >/dev/null && curl --noproxy \"*\" -fsS --max-time 2 http://127.0.0.1:9090/ >/dev/null"
         ],
-        "interval": "2s",
-        "timeout": "2s",
-        "retries": 20,
-        "start_period": "2s"
+        "interval": "3s",
+        "timeout": "3s",
+        "retries": 30,
+        "start_period": "4s"
       }
     },
     "outside": {
-      "image": "btl21-lab:local",
+      "image": "btl2-unified:local",
       "build": {
         "context": ".."
       },
@@ -121,21 +127,22 @@
         "./plan.json:/lab/plan.json:ro"
       ],
       "cap_add": [
-        "NET_ADMIN"
+        "NET_ADMIN",
+        "NET_RAW"
       ],
       "healthcheck": {
         "test": [
           "CMD-SHELL",
-          "test -f /tmp/ready && curl -fsS --max-time 1 http://127.0.0.1:8080/ >/dev/null && curl -fsS --max-time 1 http://127.0.0.1:9090/ >/dev/null"
+          "test -f /tmp/ready && curl --noproxy \"*\" -fsS --max-time 2 http://127.0.0.1:8080/ >/dev/null && curl --noproxy \"*\" -fsS --max-time 2 http://127.0.0.1:9090/ >/dev/null"
         ],
-        "interval": "2s",
-        "timeout": "2s",
-        "retries": 20,
-        "start_period": "2s"
+        "interval": "3s",
+        "timeout": "3s",
+        "retries": 30,
+        "start_period": "4s"
       }
     },
     "remote": {
-      "image": "btl21-lab:local",
+      "image": "btl2-unified:local",
       "build": {
         "context": ".."
       },
@@ -154,21 +161,22 @@
         "client_keys:/keys:ro"
       ],
       "cap_add": [
-        "NET_ADMIN"
+        "NET_ADMIN",
+        "NET_RAW"
       ],
       "healthcheck": {
         "test": [
           "CMD-SHELL",
           "test -f /tmp/ready && wg show wg0 >/dev/null"
         ],
-        "interval": "2s",
-        "timeout": "2s",
-        "retries": 20,
-        "start_period": "2s"
+        "interval": "3s",
+        "timeout": "3s",
+        "retries": 30,
+        "start_period": "4s"
       }
     },
     "keygen": {
-      "image": "btl21-lab:local",
+      "image": "btl2-unified:local",
       "build": {
         "context": ".."
       },
@@ -192,7 +200,7 @@
       ]
     },
     "switch": {
-      "image": "btl21-lab:local",
+      "image": "btl2-unified:local",
       "build": {
         "context": ".."
       },
@@ -214,15 +222,93 @@
           "CMD-SHELL",
           "test -f /tmp/ready"
         ],
-        "interval": "2s",
-        "timeout": "2s",
-        "retries": 20,
-        "start_period": "2s"
+        "interval": "3s",
+        "timeout": "3s",
+        "retries": 30,
+        "start_period": "4s"
       }
+    },
+    "elasticsearch": {
+      "image": "docker.elastic.co/elasticsearch/elasticsearch:7.17.18",
+      "profiles": [
+        "siem"
+      ],
+      "environment": {
+        "discovery.type": "single-node",
+        "xpack.security.enabled": "false",
+        "ES_JAVA_OPTS": "-Xms256m -Xmx256m"
+      },
+      "networks": [
+        "monitoring"
+      ],
+      "volumes": [
+        "elastic_data:/usr/share/elasticsearch/data"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "curl -fsS http://127.0.0.1:9200/_cluster/health >/dev/null"
+        ],
+        "interval": "3s",
+        "timeout": "3s",
+        "retries": 30,
+        "start_period": "4s"
+      }
+    },
+    "kibana": {
+      "image": "docker.elastic.co/kibana/kibana:7.17.18",
+      "profiles": [
+        "siem"
+      ],
+      "environment": {
+        "ELASTICSEARCH_HOSTS": "http://elasticsearch:9200"
+      },
+      "networks": [
+        "monitoring"
+      ],
+      "ports": [
+        "127.0.0.1:5601:5601"
+      ],
+      "depends_on": {
+        "elasticsearch": {
+          "condition": "service_healthy"
+        }
+      }
+    },
+    "filebeat": {
+      "image": "docker.elastic.co/beats/filebeat:7.17.18",
+      "profiles": [
+        "siem"
+      ],
+      "user": "root",
+      "command": [
+        "filebeat",
+        "-e",
+        "--strict.perms=false"
+      ],
+      "networks": [
+        "monitoring"
+      ],
+      "volumes": [
+        "../siem/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro",
+        "suricata_logs:/var/log/suricata:ro"
+      ],
+      "depends_on": {
+        "elasticsearch": {
+          "condition": "service_healthy"
+        }
+      }
+    }
+  },
+  "networks": {
+    "monitoring": {
+      "internal": true
     }
   },
   "volumes": {
     "server_keys": {},
-    "client_keys": {}
+    "client_keys": {},
+    "suricata_logs": {},
+    "elastic_data": {}
   }
 }

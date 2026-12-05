@@ -1,6 +1,14 @@
-digraph lab { graph [rankdir=TB, bgcolor="white", pad=0.2]; node [shape=box, style="rounded,filled", color="#30556b", fillcolor="#f0f5f8"];
-subgraph cluster_external {label="EXTERNAL | 10.20.3.0/24"; outside [label="Outside\n10.20.3.10"]; remote [label="Remote VPN\n10.20.3.20"];}
-fw [label="FIREWALL + WIREGUARD\nExternal: 10.20.3.254\nDMZ: 10.20.1.254\nInternal: 10.20.2.254\nwg0: 10.20.4.1"];
-subgraph cluster_dmz {label="DMZ | 10.20.1.0/24"; web [label="Web server\n10.20.1.10 | TCP 8080, 9090"];}
-subgraph cluster_internal {label="INTERNAL | 10.20.2.0/24"; office [label="Office server/client\n10.20.2.10 | TCP 8080, 9090"];}
-outside -> fw [label="TCP 8080"]; remote -> fw [label="UDP 51820"]; fw -> web; fw -> office; remote -> fw [style=dashed, color="#18775d", label="wg0 10.20.4.2"]; }
+digraph unified {
+ graph [rankdir=LR, bgcolor="white", fontname="Arial", pad=0.2];
+ node [shape=box, style="rounded,filled", fillcolor="#edf5fb", fontname="Arial", color="#35637c"];
+ subgraph cluster_ext {label="EXTERNAL 10.20.3.0/24"; outside [label="Outside\n10.20.3.10"]; remote [label="Remote + WG Client\n10.20.3.20 / 10.20.4.2"];}
+ firewall [label="Firewall: nftables + WireGuard + Suricata NFQUEUE\nEXTERNAL 10.20.3.254\nDMZ 10.20.1.254\nINTERNAL 10.20.2.254\nVPN 10.20.4.1", fillcolor="#fff2e4", color="#cf7d20"];
+ web [label="DMZ web 8080 / 9090\n10.20.1.10", fillcolor="#e6f8ec"];
+ office [label="Office INTERNAL\n10.20.2.10", fillcolor="#e6f8ec"];
+ siem [label="Filebeat -> Elasticsearch -> Kibana\nLog EVE + 127.0.0.1:5601", fillcolor="#eeeafe", color="#7352ad"];
+ outside -> firewall [label="TCP via bridge external"];
+ remote -> firewall [label="WG UDP 51820"];
+ firewall -> web [label="DMZ bridge"];
+ firewall -> office [label="INTERNAL bridge"];
+ firewall -> siem [style=dashed, label="Shared read-only EVE volume"];
+}

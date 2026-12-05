@@ -1,0 +1,17 @@
+filebeat.inputs:
+  - type: log
+    enabled: true
+    paths:
+      - /var/log/suricata/eve.json
+    json.keys_under_root: true
+    json.add_error_key: true
+    scan_frequency: 2s
+
+output.elasticsearch:
+  hosts: ["http://elasticsearch:9200"]
+  index: "suricata-%{+yyyy.MM.dd}"
+
+setup.ilm.enabled: false
+setup.template.name: "suricata"
+setup.template.pattern: "suricata-*"
+logging.level: info

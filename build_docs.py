@@ -1,137 +1,393 @@
-"""Generate report and usage documents from the current lab configuration."""
+"""Generate an evidence-aware Vietnamese BTL2 design/implementation report.
+
+The report MUST NOT claim integration PASS unless evidence/integrated_live.json
+exists with all 24 actual test cases passing. Requires python-docx; optionally
+Graphviz 'dot' and LibreOffice for the legacy README.doc format.
+"""
 from pathlib import Path
-import json, subprocess, sys, tempfile, shutil
+import json
+import subprocess
+import textwrap
+
 from docx import Document
 from docx.shared import Cm, Pt, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from PIL import Image, ImageDraw, ImageFont
-R=Path(__file__).resolve().parent; S=R/'srcs'; sys.path.insert(0,str(S)); import lab
-p=json.loads((S/'generated/plan.json').read_text()); n=p['subnets']; g=p['gateways']; h=p['hosts']; m=p['mssv']; mod=int(m)%200
-live_path=S/'evidence/live.json'; live_data=json.loads(live_path.read_text()) if live_path.exists() else {}
-results=live_data.get('results',[]) if live_data.get('mssv')==m else []
-by_case={r['id']:r for r in results}; live_pass=len(results)==12 and set(by_case)=={c[0] for c in lab.CASES}|{'T12'} and all(r['pass'] for r in results)
-summary=f'{sum(r["pass"] for r in results)}/12 PASS' if results else 'Chưa nghiệm thu cấu hình này'
-drops=sum(r.get('drop_delta',0) for r in results)
 
-# Network diagram generated from the address plan.
-dot=f'''digraph lab {{ graph [rankdir=TB, bgcolor="white", pad=0.2]; node [shape=box, style="rounded,filled", color="#30556b", fillcolor="#f0f5f8"];
-subgraph cluster_external {{label="EXTERNAL | {n['external']}"; outside [label="Outside\\n{h['outside']}"]; remote [label="Remote VPN\\n{h['remote']}"];}}
-fw [label="FIREWALL + WIREGUARD\\nExternal: {g['external']}\\nDMZ: {g['dmz']}\\nInternal: {g['internal']}\\nwg0: {p['vpn_server']}"];
-subgraph cluster_dmz {{label="DMZ | {n['dmz']}"; web [label="Web server\\n{h['web']} | TCP 8080, 9090"];}}
-subgraph cluster_internal {{label="INTERNAL | {n['internal']}"; office [label="Office server/client\\n{h['office']} | TCP 8080, 9090"];}}
-outside -> fw [label="TCP 8080"]; remote -> fw [label="UDP 51820"]; fw -> web; fw -> office; remote -> fw [style=dashed, color="#18775d", label="wg0 {p['vpn_client']}"]; }}'''
-(S/'generated/topology.dot').write_text(dot,encoding='utf-8')
-im=Image.new('RGB',(1400,900),'white'); draw=ImageDraw.Draw(im)
-def font(size,bold=False):
-    for name in (['arialbd.ttf','DejaVuSans-Bold.ttf'] if bold else ['arial.ttf','DejaVuSans.ttf']):
-        try: return ImageFont.truetype(name,size)
-        except OSError: pass
-    return ImageFont.load_default()
-def box(xy,title,lines,fill='#f0f5f8'):
-    x0,y0,x1,y1=xy; draw.rounded_rectangle(xy,radius=14,fill=fill,outline='#30556b',width=3)
-    draw.text(((x0+x1)//2,y0+26),title,font=font(29,True),fill='#162b38',anchor='mt')
-    for i,line in enumerate(lines):
-        draw.text(((x0+x1)//2,y0+72+i*35),line,font=font(25),fill='#162b38',anchor='mt')
-def link(points,color='#526b7a'):
-    draw.line(points,fill=color,width=5,joint='curve')
-draw.rounded_rectangle((65,25,1335,233),radius=16,outline='#8a9ca6',width=3)
-draw.text((700,40),'EXTERNAL | '+n['external'],font=font(29,True),fill='#162b38',anchor='mt')
-box((110,90,595,215),'Outside',[h['outside']])
-box((805,90,1290,215),'Remote VPN',[h['remote']])
-link([(352,215),(352,260),(530,260),(530,320)])
-link([(1048,215),(1048,260),(870,260),(870,320)])
-draw.text((370,268),'TCP 8080',font=font(22),fill='#526b7a')
-draw.text((1030,268),'UDP 51820',font=font(22),fill='#526b7a',anchor='rt')
-box((330,320,1070,570),'FIREWALL + WIREGUARD',[f"External: {g['external']} | DMZ: {g['dmz']}",f"Internal: {g['internal']} | wg0: {p['vpn_server']}",f"VPN: {n['vpn']} | Client: {p['vpn_client']}"],'#dcebf1')
-link([(495,570),(495,625),(330,625),(330,680)])
-link([(905,570),(905,625),(1070,625),(1070,680)])
-box((65,680,595,865),'DMZ | '+n['dmz'],['Web: '+h['web'],'TCP 8080, 9090'])
-box((805,680,1335,865),'INTERNAL | '+n['internal'],['Office: '+h['office'],'TCP 8080, 9090'])
-im.save(S/'generated/topology.png',optimize=True)
-def doc():
-    d=Document(); sec=d.sections[0]; sec.page_width=Cm(21); sec.page_height=Cm(29.7); sec.top_margin=Cm(2); sec.bottom_margin=Cm(2); sec.left_margin=Cm(2.3); sec.right_margin=Cm(2)
-    d.core_properties.author=''; d.core_properties.last_modified_by=''; d.core_properties.title='BTL 2.1 - Tường lửa và VPN'
-    for name in ['Normal','Heading 1','Heading 2','Title','Caption']:
-        st=d.styles[name]; st.font.name='Times New Roman'; st.font.size=Pt(14 if name=='Normal' else 18 if name=='Heading 1' else 15 if name=='Heading 2' else 23 if name=='Title' else 12); st.font.color.rgb=RGBColor.from_string('162B38') if name!='Normal' else RGBColor(0,0,0); st.paragraph_format.space_after=Pt(6)
-    d.styles['Normal'].paragraph_format.line_spacing=1.13
-    hd=sec.header.paragraphs[0]; hd.alignment=WD_ALIGN_PARAGRAPH.CENTER; rr=hd.add_run('MẬT MÃ VÀ AN NINH MẠNG  |  BÀI TẬP LỚN 2.1'); rr.font.name='Times New Roman'; rr.font.size=Pt(10)
-    ft=sec.footer.paragraphs[0]; ft.alignment=WD_ALIGN_PARAGRAPH.CENTER; ft.add_run('Trang '); fld=OxmlElement('w:fldSimple'); fld.set(qn('w:instr'),'PAGE'); ft._p.append(fld)
-    return d
-def para(d,s): d.add_paragraph(s)
-def head(d,s): d.add_heading(s,2)
-def page(d,s): d.add_page_break(); d.add_heading(s,1)
-def table(d,cols,rows):
-    t=d.add_table(rows=1,cols=len(cols)); t.style='Table Grid'
-    for i,c in enumerate(cols): t.rows[0].cells[i].text=c
-    for c in t.rows[0].cells:
-        sh=OxmlElement('w:shd'); sh.set(qn('w:fill'),'E3EDF2'); c._tc.get_or_add_tcPr().append(sh)
-        for r in c.paragraphs[0].runs:r.bold=True
-    for row in rows:
-        cs=t.add_row().cells
-        for i,x in enumerate(row): cs[i].text=str(x)
-    for row in t.rows:
-        row._tr.get_or_add_trPr().append(OxmlElement('w:cantSplit'))
-        for c in row.cells:
-            for a in c.paragraphs:
-                a.paragraph_format.space_after=Pt(3); a.paragraph_format.space_before=Pt(2); a.paragraph_format.line_spacing=1
-                for r in a.runs:r.font.size=Pt(12)
+ROOT = Path(__file__).resolve().parent
+SRC = ROOT / 'srcs'
+PLAN = json.loads((SRC / 'generated/plan.json').read_text())
+MODE = (SRC / 'generated/mode.txt').read_text().strip()
+EVIDENCE = SRC / 'evidence/integrated_live.json'
+LIVE = json.loads(EVIDENCE.read_text()) if EVIDENCE.exists() else None
+IDS_EXPECTED = {'T' + str(i).zfill(2) for i in range(1, 13)} | {'S' + str(i).zfill(2) for i in range(12)}
+LIVE_OK = bool(LIVE and LIVE.get('mssv') == PLAN['mssv'] and
+               len(LIVE.get('results', [])) == 24 and
+               {x['id'] for x in LIVE['results']} == IDS_EXPECTED and
+               all(x['pass'] for x in LIVE['results']))
+STATE = 'ĐẠT KIỂM THỬ LIVE (cần đối chiếu log và ảnh)' if LIVE_OK else 'BẢN THIẾT KẾ / CHƯA NGHIỆM THU TÍCH HỢP LIVE'
+
+
+def shade(cell, hex_color):
+    tcPr = cell._tc.get_or_add_tcPr()
+    x = OxmlElement('w:shd')
+    x.set(qn('w:fill'), hex_color)
+    tcPr.append(x)
+
+
+def field(paragraph, code):
+    x = OxmlElement('w:fldSimple')
+    x.set(qn('w:instr'), code)
+    paragraph._p.append(x)
+
+
+def configure(doc):
+    s = doc.sections[0]
+    s.top_margin = Cm(2.1); s.bottom_margin = Cm(1.9)
+    s.left_margin = Cm(2.6); s.right_margin = Cm(2.25)
+    st = doc.styles['Normal']
+    st.font.name = 'Calibri'; st.font.size = Pt(10.5)
+    st.paragraph_format.space_after = Pt(6)
+    st.paragraph_format.line_spacing = 1.18
+    for i, size in [('Title',24), ('Heading 1',17), ('Heading 2',13), ('Heading 3',11)]:
+        st2=doc.styles[i];st2.font.name='Calibri';st2.font.size=Pt(size)
+        st2.font.color.rgb=RGBColor(24,56,86)
+        st2.font.bold=True
+    h=s.header.paragraphs[0]
+    h.text='CO3017  |  BTL 2 – TÍCH HỢP FIREWALL, VPN, IDS/IPS'
+    h.style='Caption'
+    ft=s.footer.paragraphs[0]
+    ft.alignment=WD_ALIGN_PARAGRAPH.RIGHT
+    ft.add_run('Nhóm triển khai  |  Trang ')
+    field(ft,'PAGE')
+
+
+def para(doc, txt, bold_prefix=None):
+    p=doc.add_paragraph()
+    if bold_prefix and txt.startswith(bold_prefix):
+        p.add_run(bold_prefix).bold=True
+        p.add_run(txt[len(bold_prefix):])
+    else:p.add_run(txt)
+    return p
+
+
+def bullets(doc, items):
+    for s in items:
+        p=doc.add_paragraph(style='List Bullet')
+        p.add_run(s)
+
+
+def numbered(doc, items):
+    for s in items:
+        p=doc.add_paragraph(style='List Number')
+        p.add_run(s)
+
+
+def table(doc, headers, rows, widths=None):
+    t=doc.add_table(rows=1,cols=len(headers))
+    t.alignment=WD_TABLE_ALIGNMENT.CENTER
+    t.style='Table Grid'
+    for i,val in enumerate(headers):
+        c=t.rows[0].cells[i]
+        c.text=str(val)
+        shade(c,'DDEAF2')
+        for run in c.paragraphs[0].runs:run.bold=True
+    for j, row in enumerate(rows):
+        c=t.add_row().cells
+        for i,val in enumerate(row):
+            c[i].text=str(val)
+            c[i].vertical_alignment=WD_CELL_VERTICAL_ALIGNMENT.CENTER
+            if j%2==1:shade(c[i],'F4F7F9')
+    doc.add_paragraph()
     return t
 
-d=doc(); d.add_heading('THIẾT KẾ VÀ TRIỂN KHAI HỆ THỐNG TƯỜNG LỬA VÀ MẠNG RIÊNG ẢO',0); para(d,'Bài tập lớn số 2 — Phần 2.1'); para(d,f'MSSV nhóm trưởng: {m}.'); d.add_heading('Chương 1. Giới thiệu',1)
-head(d,'1.1. Mục tiêu'); para(d,'Xây dựng mô hình mạng doanh nghiệp trong môi trường Docker, phân chia vùng Internal, DMZ và External; thiết lập tường lửa có theo dõi trạng thái kết nối và VPN cho người dùng từ xa. Mô hình minh họa nguyên tắc chỉ cho phép những luồng cần thiết, đồng thời cung cấp kịch bản đánh giá khả năng chặn lưu lượng không được cấp quyền.')
-head(d,'1.2. Phạm vi'); para(d,'Phần 2.1 gồm mô hình mạng, cấu hình định tuyến, luật tường lửa, cấu hình VPN, chương trình khởi tạo và bộ kiểm thử. External là mạng mô phỏng, không phải Internet thật. Các dịch vụ HTTP được dùng để kiểm tra kết nối trong lab.')
-head(d,'1.3. Bố cục'); para(d,'Chương 2 trình bày kiến trúc, quy hoạch địa chỉ, luật và VPN. Chương 3 trình bày mã nguồn, quy trình vận hành và đánh giá. Chương 4 tổng kết kết quả, giới hạn và hướng phát triển.')
-page(d,'Chương 2. Phân tích và thiết kế hệ thống'); head(d,'2.1. Kiến trúc mạng'); para(d,'Ba bridge Ethernet tách biệt nằm trong namespace của container Switch. Bảy liên kết veth nối các endpoint và Firewall vào đúng vùng. Các container dùng network_mode: none, không nối với mạng host, không công bố cổng. Remote có thêm wg0 để truy cập Office.')
-d.add_picture(str(S/'generated/topology.png'),width=Cm(15.8)); d.paragraphs[-1].alignment=WD_ALIGN_PARAGRAPH.CENTER; d.add_paragraph('Hình 1. Kiến trúc mạng và đường hầm VPN.',style='Caption'); para(d,'Web nằm ở DMZ; Office nằm ở Internal; Outside và Remote nằm ở External. Firewall thực hiện định tuyến giữa các vùng. Switch chỉ chuyển mạch lớp 2 trên từng bridge; không định tuyến giữa các bridge. Lưu lượng cùng vùng không thuộc chính sách lọc liên vùng.')
-page(d,'2.2. Quy hoạch địa chỉ và định tuyến'); para(d,f'Theo đề, địa chỉ DMZ = 10.(MSSV mod 200).1.0/24. Với MSSV nhóm trưởng {m}, phần dư là {mod}, do đó DMZ = {n["dmz"]}. Các vùng khác dùng octet thứ ba lần lượt là 2, 3, 4 để không trùng subnet.')
-table(d,['Vùng','Subnet','Gateway / VPN server'],[(z.upper(),n[z],g.get(z,p['vpn_server'])) for z in lab.ZONES]); head(d,'Địa chỉ các thiết bị'); table(d,['Thiết bị','Địa chỉ','Chức năng'],[(k,h[k],v) for k,v in [('web','Web DMZ'),('office','Dịch vụ nội bộ'),('outside','Máy External'),('remote','Máy VPN từ xa')]]+[('Remote wg0',p['vpn_client'],'IP đường hầm')]); para(d,'Endpoint chỉ có route đến các subnet của lab qua IP Firewall .254, không có default route đến Internet. Remote dùng wg0 cho subnet Internal. Firewall có route trực tiếp tới ba vùng và mạng VPN. Không đặt IP trên bridge của Switch.')
-page(d,'2.3. Thiết kế chính sách tường lửa'); para(d,'Tường lửa nftables sử dụng bảng inet lab. Hai chain input và forward có policy drop. Gói invalid bị loại; gói phản hồi thuộc trạng thái established hoặc related được chấp nhận. Luật forward kiểm tra địa chỉ nguồn tương ứng với vùng vào, loại IPv6 và cho phép bốn luồng TCP mới sau:')
-table(d,['Mã','Nguồn → đích','Dịch vụ','Hành động'],[(f'F{i+1}',f'{a.upper()} → {b.upper()} ({h[k]})',f'TCP {port}','ALLOW') for i,(a,b,k,port) in enumerate(lab.RULES)]+[('F5','Mọi luồng mới khác','Bất kỳ','DROP')]); head(d,'Luật đến bản thân Firewall'); para(d,f'Cho phép loopback, kết nối đã thiết lập và UDP {p["vpn_port"]} từ External tới {g["external"]} để bắt tay VPN. Các truy cập mới khác đến Firewall bị chặn. Counter forward_drop ghi số gói bị chặn bởi luật từ chối liên vùng; input_drop ghi số gói bị từ chối ở input. Các gói invalid có counter riêng.')
-head(d,'Nguyên tắc cấp quyền'); para(d,'External không được mở kết nối trực tiếp đến Office; DMZ không được khởi tạo kết nối tới Internal hoặc External. Cổng TCP 9090 có dịch vụ lắng nghe trong lab nhưng không được mở qua tường lửa, giúp phân biệt lỗi do bộ lọc với lỗi do dịch vụ không tồn tại.')
-page(d,'2.4. Thiết kế kênh VPN'); para(d,'WireGuard thiết lập đường hầm lớp mạng giữa Remote và Firewall. Khóa riêng và khóa công khai của mỗi peer được sinh khi khởi động bằng wg genkey và wg pubkey; không nhúng khóa riêng vào mã nguồn hay báo cáo. Mỗi peer chỉ được đọc volume chứa khóa riêng của mình và khóa công khai của peer còn lại.')
-table(d,['Thuộc tính','Firewall','Remote'],[('IP wg0',p['vpn_server']+'/24',p['vpn_client']+'/24'),('Endpoint','Lắng nghe UDP 51820',g['external']+':51820'),('AllowedIPs',p['vpn_client']+'/32',n['internal']+', '+p['vpn_server']+'/32'),('Định tuyến','Trực tiếp tới Internal','Internal qua wg0'),('Giữ kết nối','Không đặt','25 giây')]); para(d,'WireGuard xác thực peer bằng khóa công khai và mã hóa gói tin đi trong tunnel. Sau giải mã, lưu lượng từ wg0 vẫn đi qua luật forward: chỉ kết nối TCP 8080 tới Office được phép. AllowedIPs là định tuyến và ràng buộc địa chỉ peer, không thay thế bộ luật tường lửa.')
-head(d,'Điểm tích hợp IDS/IPS'); para(d,'Nếu tích hợp IDS/IPS, hai phần cần dùng cùng bảng địa chỉ, xác định giao diện quan sát và luồng lưu lượng sau giải mã VPN.')
-page(d,'Chương 3. Hiện thực và đánh giá hệ thống'); head(d,'3.1. Tổ chức hiện thực'); table(d,['Tệp','Vai trò'],[('config.json','MSSV nhóm trưởng'),('lab.py','Sinh cấu hình, start/test/stop/status/reset'),('entry.py','Route, nftables, WireGuard, HTTP'),('topology.py','Nối veth vào namespace riêng của lab'),('Dockerfile','Ảnh Debian Linux với công cụ mạng'),('generated/','Compose JSON, sơ đồ, IP plan, nft template'),('test_static.py','Kiểm tra cấu hình offline'),('evidence/','Kết quả thực tế của các kiểm tra đã chạy')]); head(d,'3.2. Các bước vận hành'); para(d,'Chạy python lab.py generate để tạo cấu hình. Lệnh start kiểm tra Compose, build ảnh, tạo khóa VPN và khởi tạo sáu container. topology.py xác minh nhãn project và namespace riêng, tạo ba bridge cùng bảy liên kết veth. Sau khi nối xong, Firewall nạp nftables, khởi tạo VPN và các endpoint đặt route. Chương trình chỉ tiếp tục khi tất cả container healthy.')
-para(d,'Lệnh test kiểm tra dịch vụ tại chỗ trên hai cổng, rồi thực hiện các kết nối HTTP trong lab theo ma trận đánh giá. Đối với luồng bị chặn, điều kiện đạt là curl hết thời gian chờ và counter forward_drop tăng. Đối với luồng cho phép, phản hồi phải đúng định danh dịch vụ đích. Lệnh test còn kiểm tra thời điểm bắt tay WireGuard và ghi bằng chứng route, luật, trạng thái VPN.')
-page(d,'3.3. Kịch bản kiểm thử mạng'); para(d,'Ma trận dưới đây trình bày tiêu chí và kết quả nghiệm thu thực tế. Dữ liệu được đọc từ srcs/evidence/live.json nếu MSSV khớp với cấu hình.')
-table(d,['Case','Nguồn → đích','Cổng','Kỳ vọng','Kết quả'],[(tid,f'{a} → {b}',port,'ALLOW' if ok else 'DROP',('PASS' if by_case[tid]['pass'] else 'FAIL') if tid in by_case else 'Chưa chạy') for tid,a,b,port,ok in lab.CASES]+[('T12','Remote ↔ Firewall','UDP 51820','Handshake',('PASS' if by_case['T12']['pass'] else 'FAIL') if 'T12' in by_case else 'Chưa chạy')]); para(d,'T02 và T08 phân biệt truy cập trực tiếp từ External với truy cập qua VPN. T03, T09 và T11 kiểm tra dịch vụ thực sự lắng nghe ở cổng 9090 nhưng không được cấp quyền. T10 đi qua mạng External tới DMZ, không đi qua tunnel vì cấu hình split tunnel.')
-page(d,'3.4. Kết quả kiểm tra và giới hạn'); para(d,'Các kiểm tra tĩnh được thực hiện bằng Python unittest (xem evidence/static.txt). Đây là xác minh cấu trúc cấu hình và tính nhất quán của luật, không phải phép đo lưu lượng mạng.')
-table(d,['Nhóm kiểm tra tĩnh','Kết quả'],[(s,'PASS' if live_pass else 'Xem static.txt') for s in ['Công thức MSSV và subnet không trùng','Từ chối MSSV sai định dạng','Địa chỉ host/gateway hợp lệ','Cô lập Compose và volume khóa','Ma trận 24 cặp vùng/cổng và luật trạng thái','Luật input VPN và mặc định drop','Tính nhất quán các ca live','Đồng bộ cấu hình sinh ra']]); head(d,'Kết quả nghiệm thu live'); para(d,f'Kết quả: {summary}.')
-if live_pass:
-    para(d,f'Chạy thực tế trên Ubuntu WSL2, Docker Engine 29.1.3 và Compose 2.40.3. Sáu container healthy; 5/5 luồng cho phép trả đúng nội dung; 6/6 luồng cấm bị từ chối và counter forward_drop tăng tổng cộng {drops} gói. Ca T12 xác nhận handshake WireGuard hợp lệ. Route tới Office đi qua wg0. Job kết thúc với mã 0 và dọn các container.')
-    para(d,'Bằng chứng: evidence/live.json (luật đang chạy, counter, route, handshake), environment.txt và source_hashes.txt. Kết quả chỉ áp dụng cho các ca kiểm thử trong lab, không phải đánh giá an toàn toàn diện.')
-else: para(d,'Chưa có bộ bằng chứng live đạt cho cấu hình này. Cần chạy lại trước khi kết luận.')
-page(d,'Chương 4. Kết luận'); para(d,'Phần hiện thực cung cấp mạng ba vùng cô lập, chính sách stateful, VPN sinh tự động, sơ đồ và kịch bản kiểm thử. Kết quả tĩnh cho thấy cấu hình nhất quán với thiết kế. '+f'Kết quả live: {summary}.')
-head(d,'4.1. Ưu điểm và giới hạn'); para(d,'Mô hình nhẹ, không cần thiết bị mạng vật lý, không công bố cổng ra host; địa chỉ được sinh từ một MSSV duy nhất, và khóa VPN không lưu trong source. Phạm vi chỉ bao gồm lọc liên vùng, không lọc lưu lượng ngang trong cùng bridge, không thực hiện IDS/IPS, HA hay giám sát tập trung. Docker host được xem là thành phần tin cậy.')
-head(d,'4.2. Hướng phát triển'); para(d,'Tích hợp nguồn log và cảm biến IDS/IPS. Có thể bổ sung phân quyền truy cập chi tiết và kiểm thử tải trong lab.')
-head(d,'Tài liệu tham khảo')
-for s in ['[1] Đề BAI_TAP_LON-HK261.doc, trang 1–3.', '[2] Docker Docs, Networking in Compose; Networks.','[3] WireGuard, Quick Start.','[4] nftables Wiki, Matching connection tracking stateful metainformation; Netfilter hooks.']: para(d,s)
-para(d,'Đường dẫn đầy đủ: refs/REFERENCES.md. Phụ lục kỹ thuật: Docker Compose v2, Debian, Python 3, nftables, WireGuard; tệp cấu hình và hướng dẫn trong gói mã nguồn.')
-d.save(R/'Bao_cao_2.1.docx')
-a=doc(); a.add_heading('HƯỚNG DẪN SỬ DỤNG — BTL 2.1',0); para(a,f'MSSV nhóm trưởng: {m} | DMZ: {n["dmz"]}'); head(a,'1. Chuẩn bị'); para(a,'Linux hoặc Ubuntu WSL2, Python 3.9+, Docker Engine chạy trong Linux, Compose v2, iproute2, nsenter và kernel hỗ trợ nftables, WireGuard. Cần quyền root Linux để nối namespace. Cần Internet khi build ảnh; không cần Internet khi chạy lab.'); head(a,'2. Khởi động và kiểm thử'); para(a,'Mở terminal Linux có quyền root tại thư mục srcs; bảo đảm Docker daemon đang chạy. Chạy lần lượt:')
-for cmd in ['python3 lab.py generate','python3 -m unittest -v test_static','python3 lab.py start','python3 lab.py test','python3 lab.py status','python3 lab.py stop']:
-    q=a.add_paragraph(); r=q.add_run(cmd); r.font.name='Consolas'; r.font.size=Pt(12); q.paragraph_format.space_after=Pt(3)
-para(a,'Trên Windows chạy các lệnh trong Ubuntu WSL2, không dùng Python Windows. Kết quả live ở srcs/evidence/live.json; static.txt là kiểm tra tĩnh. Nếu start lỗi, dùng status và xem docker compose -f generated/compose.json logs. Lệnh reset dọn cả volume khóa của project btl21. Không chạy đồng thời hai bản dùng cùng project name.')
-head(a,'3. Thay MSSV và đồng bộ tài liệu'); para(a,'Dừng lab cũ bằng python lab.py stop. Chạy python lab.py generate --mssv 1234567 (thay số minh họa bằng MSSV nhóm trưởng). Kiểm tra tĩnh và chạy lại lab. Dùng python build_docs.py ở thư mục gốc (cần python-docx, Pillow) để sinh lại báo cáo, sơ đồ và hướng dẫn theo cấu hình mới.')
-para(a,f'Kết quả live: {summary}. Hướng dẫn chi tiết: README.md.')
-with tempfile.TemporaryDirectory() as td:
-    temp=Path(td); a.save(temp/'README.docx')
-    if sys.platform=='win32':
-        import win32com.client
-        word=win32com.client.DispatchEx('Word.Application')
-        word.Visible=False; word.DisplayAlerts=0
-        try:
-            opened=word.Documents.Open(str(temp/'README.docx'),ReadOnly=True)
-            try: opened.SaveAs2(str(R/'README.doc'),FileFormat=0)
-            finally: opened.Close(False)
-            report=word.Documents.Open(str(R/'Bao_cao_2.1.docx'),ReadOnly=True)
-            try:
-                report.Repaginate(); print('Report pages:',report.ComputeStatistics(2))
-            finally: report.Close(False)
-        finally: word.Quit()
-    elif shutil.which('libreoffice'):
-        subprocess.run(['libreoffice','-env:UserInstallation=file://'+str(temp/'lo'),'--headless','--convert-to','doc:MS Word 97','--outdir',str(R),str(temp/'README.docx')],check=True)
+
+def new_page(doc, heading):
+    doc.add_page_break()
+    doc.add_heading(heading,1)
+
+
+def code(doc, lines):
+    p=doc.add_paragraph()
+    for i,line in enumerate(lines.strip().splitlines()):
+        r=p.add_run(line+'\n')
+        r.font.name='Consolas';r.font.size=Pt(8.5)
+        r.font.color.rgb=RGBColor(20,50,70)
+    p.paragraph_format.left_indent=Cm(.5)
+    return p
+
+
+def report():
+    d=Document();configure(d)
+    cover=d.add_paragraph();cover.alignment=WD_ALIGN_PARAGRAPH.CENTER
+    cover.add_run('ĐẠI HỌC QUỐC GIA TP. HỒ CHÍ MINH\nTRƯỜNG ĐẠI HỌC BÁCH KHOA\nMÔN MẬT MÃ VÀ AN NINH MẠNG').bold=True
+    d.add_paragraph('\n\n')
+    t=d.add_paragraph();t.alignment=WD_ALIGN_PARAGRAPH.CENTER
+    z=t.add_run('BÁO CÁO BÀI TẬP LỚN 2\nHỆ THỐNG TƯỜNG LỬA, VPN VÀ IDS/IPS THỐNG NHẤT')
+    z.bold=True;z.font.size=Pt(20);z.font.color.rgb=RGBColor(24,56,86)
+    d.add_paragraph('\n')
+    p=d.add_paragraph('Docker Linux namespaces • nftables • WireGuard • Suricata 7.0.3 • ELK 7.17')
+    p.alignment=WD_ALIGN_PARAGRAPH.CENTER
+    p=d.add_paragraph('MSSV nhóm trưởng: 2433220  |  DMZ: 10.20.1.0/24')
+    p.alignment=WD_ALIGN_PARAGRAPH.CENTER
+    d.add_paragraph('\n')
+    p=d.add_paragraph(STATE);p.alignment=WD_ALIGN_PARAGRAPH.CENTER
+    for r in p.runs:r.font.color.rgb=RGBColor(160,50,28);r.bold=True
+    d.add_paragraph('\n')
+    d.add_paragraph('Tài liệu được dựng từ mã nguồn tích hợp. Kết quả 2.1 và 2.2 cũ không được xem là bằng chứng bản ghép; cần chụp hình và lưu nhật ký thực tế sau khi chạy kiểm thử trên WSL2/Linux.')
+
+    new_page(d,'Mục lục nội dung')
+    numbered(d,['Chương 1. Giới thiệu và phân tích yêu cầu',
+                'Chương 2. Thiết kế mạng, tường lửa, VPN và IDS/IPS',
+                'Chương 3. Hiện thực Docker, cấu hình, tập luật và SIEM',
+                'Chương 4. Phương pháp kiểm thử và bằng chứng',
+                'Chương 5. Đánh giá, giới hạn và hướng phát triển',
+                'Phụ lục. Hướng dẫn tái lập và nguồn tham khảo'])
+    para(d,'Tình trạng kiểm thử hiện tại: 19/19 test tĩnh Python PASS. Kiểm thử hệ thống live: '+STATE+'.')
+
+    new_page(d,'CHƯƠNG 1 – GIỚI THIỆU VÀ YÊU CẦU')
+    d.add_heading('1.1. Vấn đề',2)
+    para(d,'Một doanh nghiệp có dịch vụ công khai trong DMZ, tài nguyên riêng ở Internal và nhân viên truy cập từ xa qua External. Tường lửa truyền thống kiểm soát IP/cổng và trạng thái kết nối, nhưng những yêu cầu HTTP có nội dung SQLi/XSS vẫn có thể đi qua cổng 8080 đã được cho phép. Vì vậy cần ghép bộ lọc trạng thái với bộ cảm biến phân tích lớp ứng dụng và nhật ký tập trung.')
+    para(d,'Bản gốc 2.1 mô phỏng Firewall + WireGuard trong Docker, bản gốc 2.2 triển khai Suricata/ELK trên VMware có địa chỉ 192.168.106.x. Đây là hai môi trường độc lập; kết quả thử nghiệm riêng của mỗi bản không chứng minh tính tương tác. Bản tích hợp đặt Suricata đúng trong network namespace của Firewall 2.1, còn Filebeat/Elasticsearch/Kibana xử lý log từ cùng điểm kiểm soát.')
+    d.add_heading('1.2. Phạm vi và sản phẩm',2)
+    bullets(d,['Mạng mô phỏng tách biệt External/DMZ/Internal, không cấu hình host gateway Internet.',
+               'Tường lửa nftables có mặc định DROP, danh sách quyền rõ ràng và conntrack.',
+               'WireGuard kết nối nhân viên Remote tới Office qua mạng VPN 10.20.4.0/24.',
+               'Suricata NFQUEUE phát hiện/chặn payload HTTP ngay tại luồng chuyển tiếp.',
+               'Bộ luật tự viết có tối thiểu một rule Hex MSSV nhóm trưởng 2433220.',
+               'Filebeat → Elasticsearch → Kibana lưu và trực quan hóa cảnh báo.',
+               'Bộ kiểm thử tĩnh và 24 case live dự kiến, có bằng chứng có thể kiểm tra lại.'])
+
+    new_page(d,'1.3. Tiêu chí nghiệm thu')
+    table(d,['Mã','Tiêu chí','Bằng chứng tối thiểu'],[
+        ('A1','Sáu container lõi healthy','docker compose ps, không có container restart'),
+        ('A2','3 bridge và 7 veth','ip link trong namespace Switch'),
+        ('A3','4 đường kết nối NEW cho phép, các đường khác DROP','nft list table, counter + curl'),
+        ('A4','WireGuard handshake và tuyến Remote → Office qua wg0','wg show, ip route get, curl Office'),
+        ('A5','Suricata bind NFQUEUE 1, nhìn thấy gói tin qua Firewall','/proc/net/netfilter/nfnetlink_queue, counter inspect'),
+        ('A6','SQLi/XSS/C2/Hex/traversal/command injection bị chặn trong IPS','alert.action=blocked và request fail'),
+        ('A7','Port Scan, SYN Flood giới hạn phát cảnh báo','EVE có SID tương ứng và src_ip'),
+        ('A8','HTTP sạch không bị chặn nhầm','curl thành công và không có blocked alert'),
+        ('A9','SIEM nhận EVE và hiển thị trên Kibana','filebeat, index suricata-*, dashboard'),
+    ])
+    para(d,'Không được công bố “100% bảo vệ” chỉ từ vài chữ ký. Kết quả từng case được đo trong phạm vi dữ liệu tấn công và cấu hình mô phỏng.')
+
+    new_page(d,'CHƯƠNG 2 – THIẾT KẾ KIẾN TRÚC')
+    d.add_heading('2.1. Sơ đồ triển khai',2)
+    png=SRC/'generated/topology.png'
+    if png.exists():
+        d.add_picture(str(png), width=Cm(15.8))
+    para(d,'Sơ đồ được dựng từ cùng bảng địa chỉ do lab.py tạo. Các vùng vật lý được mô phỏng bằng Linux bridge trong network namespace của container Switch; chỉ Firewall có giao diện kết nối sang cả ba mạng.')
+    d.add_heading('2.2. Nguyên tắc cô lập',2)
+    bullets(d,['Các thiết bị core dùng network_mode:none, không dùng network host của Docker.',
+               'topology.py xác minh nhãn Compose project, PID riêng và giao diện loopback-only trước khi nối veth.',
+               'Switch chỉ chuyển frame trong mỗi bridge; không định tuyến giữa External, DMZ và Internal.',
+               'Chuyển vùng đi qua Firewall, qua NFQUEUE để phân tích nội dung, rồi qua chain forward để quyết định cuối.'])
+
+    new_page(d,'2.3. Quy hoạch địa chỉ IP')
+    table(d,['Vùng','Subnet','Thiết bị','Gateway'],[
+        ('DMZ',PLAN['subnets']['dmz'],PLAN['hosts']['web'],PLAN['gateways']['dmz']),
+        ('Internal',PLAN['subnets']['internal'],PLAN['hosts']['office'],PLAN['gateways']['internal']),
+        ('External',PLAN['subnets']['external'],f"Outside {PLAN['hosts']['outside']}; Remote {PLAN['hosts']['remote']}",PLAN['gateways']['external']),
+        ('VPN',PLAN['subnets']['vpn'],f"Server {PLAN['vpn_server']}; Client {PLAN['vpn_client']}",'WireGuard wg0'),
+    ])
+    para(d,'MSSV 2433220 mod 200 = 20, nên DMZ bắt buộc là 10.20.1.0/24. Octet thứ ba tách vùng (DMZ=1, Internal=2, External=3, VPN=4). Các gateway phía mạng cáp ảo dùng .254; các host kiểm thử dùng .10 và .20 để dễ phân biệt. Mọi subnet /24 là private và không có tuyến Internet công cộng.')
+
+    new_page(d,'2.4. Tường lửa stateful')
+    para(d,'Mỗi gói vào Firewall được đối chiếu luật input hoặc forward. Chain input chỉ mở UDP 51820 từ External tới địa chỉ Firewall; chain forward mặc định DROP và kiểm tra chống giả mạo địa chỉ nguồn trước khi xét gói đã thuộc kết nối hợp lệ. Các gói trả lời ESTABLISHED,RELATED được cho phép theo conntrack.')
+    table(d,['Nguồn','Đích','Port','NEW','Lý do'],[
+        ('External','Web DMZ','8080','ACCEPT','Công bố dịch vụ Web'),
+        ('Internal','Web DMZ','8080','ACCEPT','Nhân viên truy cập Web'),
+        ('Internal','Outside','8080','ACCEPT','Kiểm thử kết nối ra External'),
+        ('VPN Remote','Office Internal','8080','ACCEPT','Người dùng xác thực VPN'),
+        ('Mọi luồng khác','Mọi vùng','9090 và các cổng khác','DROP','Nguyên tắc quyền tối thiểu'),
+    ])
+    code(d,'type filter hook forward priority 0; policy drop;\nct state invalid counter drop\nct state established,related counter accept\n# 4 whitelisted ct state new ... accept\ncounter name forward_drop drop')
+    para(d,'Test bị timeout chỉ được coi là bằng chứng DROP khi Web vẫn đang lắng nghe và nft counter forward_drop tăng sau cùng lần thử. Một kết nối TCP có thể phát nhiều gói retransmit; số packet DROP không đồng nghĩa số phiên bị chặn.')
+
+    new_page(d,'2.5. WireGuard và split tunnel')
+    para(d,'Remote có IP External 10.20.3.20, kết nối WireGuard UDP 51820 tới Firewall 10.20.3.254 và có địa chỉ wg0 10.20.4.2; phía server wg0 10.20.4.1. Cặp khóa tạo khi khởi động và lưu trong Docker volumes, không ghi private key vào Git. AllowedIPs phía server chỉ chấp nhận client 10.20.4.2/32; phía Remote chọn mạng Internal và IP VPN server để đi qua wg0.')
+    bullets(d,['Handshake chứng minh hai bên xác thực và xây dựng đường hầm, không tự chứng minh được truy cập Office.',
+               'Remote → Office:8080 phải thành công qua route wg0 (T08).',
+               'Remote → Office:9090 phải bị chặn dù handshake hợp lệ (T09).',
+               'Remote → Web DMZ:8080 dùng External thường, không cần đi qua WireGuard (T10).'])
+    para(d,'Với mô hình chỉ có một Office ở Internal, “phân quyền” được chứng minh theo cổng dịch vụ, không phải theo nhiều máy nội bộ khác nhau.')
+
+    new_page(d,'2.6. Tích hợp Suricata vào nftables')
+    para(d,'Khác bản 2.2 dùng iptables DOCKER-USER của Ubuntu VM để bắt lưu lượng Docker DNAT, bản tích hợp phải quan sát chính các gói đã đi qua ba mạng ảo của 2.1. Vì thế cần đưa queue vào namespace Firewall thay vì sửa Docker host.')
+    code(d,'chain inspect {\n  type filter hook forward priority -100; policy accept;\n  meta nfproto ipv4 meta l4proto tcp counter name inspect_packets queue num 1\n}\nchain forward {\n  type filter hook forward priority 0; policy drop;\n  # Chống giả mạo + conntrack + 4 luật NEW ...\n}')
+    para(d,'Bộ lọc sớm tại priority -100 gửi toàn bộ TCP forward vào queue để Suricata phát hiện cả những SYN tới cổng không được Firewall cho phép. Nếu Suricata cho qua, gói còn phải đi vào chain forward priority 0 để xét luật IP/cổng; gói bị Suricata DROP sẽ không đi tiếp. Queue không dùng tùy chọn bypass nên thiếu listener sẽ không ngầm bỏ qua IPS.')
+    para(d,'Đây là phương án thiết kế. Phải xác nhận trên WSL kernel rằng queue được đăng ký và gói sạch vẫn đi qua hai hook. Nếu kernel không có nfnetlink_queue, bản này chưa nghiệm thu được; khi đó cần VM Linux đầy đủ.')
+
+    new_page(d,'CHƯƠNG 3 – HIỆN THỰC CÁC THÀNH PHẦN')
+    d.add_heading('3.1. Điều phối Docker và namespace',2)
+    para(d,'lab.py sinh plan.json, compose.json, firewall.nft, suricata.yaml và local.rules từ config.json. Dockerfile dùng Ubuntu 24.04 có gói Suricata 7.0.3, nftables, WireGuard, Nmap/hping3. topology.py đưa từng đầu veth vào đúng network namespace của Switch và endpoint. Giữ nguyên ý tưởng 6 container chính của 2.1.')
+    table(d,['File','Vai trò'],[
+        ('lab.py','Dựng cấu hình, start/stop/reset, test 24 case'),
+        ('topology.py','3 bridge, 7 veth và kiểm tra health'),
+        ('entry.py','IP, route, server Web, WG, Suricata NFQUEUE'),
+        ('ids/local.rules.tpl','10 rule; HEX sinh từ MSSV'),
+        ('ids/suricata.yaml.tpl','HOME_NET, HTTP, EVE, NFQ'),
+        ('siem/filebeat.yml','Đọc EVE read-only'),
+        ('siem/setup_dashboard.py','Tạo Kibana data view + 2 visualization'),
+        ('test_static.py','19 bài test tĩnh bảo đảm bất biến'),
+    ])
+
+    new_page(d,'3.2. Vòng đời của Firewall và Suricata')
+    numbered(d,['Dựng container bằng Compose nhưng chưa nối mạng (network_mode:none).',
+                'topology.attach tạo bridge, di chuyển 7 cặp veth vào namespace và gán IP.',
+                'entry.py chờ /tmp/wired, nạp bảng nftables và tạo giao diện WireGuard wg0.',
+                'Kiểm tra cú pháp Suricata bằng suricata -T, sau đó khởi chạy tiến trình NFQUEUE -q 1.',
+                'Đọc /proc/net/netfilter/nfnetlink_queue, chỉ ghi /tmp/ready khi queue số 1 đã có listener.',
+                'Theo dõi tiến trình Suricata, lỗi khiến Firewall mất health và fail closed.',
+                'lab.py test tạo truy cập TCP, log Suricata và lưu evidence/integrated_live.json.'])
+    para(d,'Bản 2.2 cũ có lệnh iptables -F DOCKER-USER và bật systemd suricata trên host; tuyệt đối không đưa lại các thao tác đó vào luồng khởi động của mạng mô phỏng mới.')
+
+    new_page(d,'3.3. Bộ 10 luật Suricata tự viết')
+    rules=[('1000001','ALERT','Port scan SYN','>=20 SYN/5s theo src'),
+           ('1000002','ALERT','SYN burst','>=50 SYN/2s theo dst'),
+           ('1000003','DROP/ALERT','SQL Injection','URI, OR 1=1 / UNION SELECT / dấu nháy'),
+           ('1000004','DROP/ALERT','Reflected XSS','script, onerror, onload, alert('),
+           ('1000005','DROP/ALERT','Malware C2','User-Agent EvilBot-C2'),
+           ('1000006','DROP/ALERT','Hex MSSV','32 34 33 33 32 32 30'),
+           ('1000007','DROP/ALERT','Traversal','../, mã hóa %2e%2e%2f'),
+           ('1000008','DROP/ALERT','Command injection','URI có ;cat, &&id, ...'),
+           ('1000009','ALERT','Admin path probe','/admin, /wp-admin, /phpmyadmin'),
+           ('1000010','ALERT','Tooling UA','sqlmap User-Agent')]
+    table(d,['SID','Chế độ','Mẫu','Điều kiện'],rules)
+    para(d,'Các rule nhận dạng chữ ký đại diện chứ không phải chứng minh khả năng chặn tất cả biến thể. Hai luật đầu chỉ cảnh báo để tránh làm hỏng những kết nối TCP sạch. Các SID 1000003–1000008 chuyển từ drop sang alert khi chạy chế độ IDS; 1000009–1000010 luôn alert.')
+
+    new_page(d,'3.4. Bảo mật payload MSSV và chính sách nguồn')
+    para(d,'MSSV nhóm trưởng: 2433220. Mỗi ký tự ASCII được biểu diễn bằng một byte Hex, nên chuỗi tương ứng là 32 34 33 33 32 32 30. lab.py tính chuỗi này từ config.json và thay vào local.rules lúc generate, không gắn cứng MSSV của đề bài ví dụ. Suricata quét payload trên luồng TCP nội bộ; khi chế độ IPS và payload chứa chuỗi đó, gói bị loại bỏ và log EVE ghi action blocked.')
+    para(d,'Nguồn HTTP cần phân biệt với nguồn quét: HOME_NET bao gồm DMZ, Internal và địa chỉ mạng VPN. Các nguồn ngoài HOME_NET được coi là EXTERNAL_NET cho luật Port Scan/DoS, trong khi các rule payload có thể áp dụng cho cả Remote qua VPN. Không sử dụng cấu hình HOME_NET 192.168.106.134/32 của môi trường VMware cũ vì sẽ không bao phủ IP mới.')
+    code(d,'MSSV      = 2433220\nASCII Hex = 32 34 33 33 32 32 30\nSuricata  = content:"|32 34 33 33 32 32 30|";')
+
+    new_page(d,'3.5. Giám sát tập trung SIEM')
+    para(d,'Sau khi Suricata xử lý luồng gói, eve.json được ghi vào Docker named volume suricata_logs. Filebeat mount volume này ở chế độ chỉ đọc, parse NDJSON và đẩy sự kiện tới Elasticsearch 7.17.18 trên mạng monitoring. Kibana truy cập Elasticsearch để hiển thị số cảnh báo theo signature và hành động allowed/blocked. Elasticsearch không publish cổng 9200 ra host.')
+    table(d,['Thành phần','Vai trò','Biện pháp cô lập'],[
+        ('Suricata EVE','Tạo alert JSON','Volume shared, không publish'),
+        ('Filebeat','Đọc eve.json và gửi log','Volume mount :ro'),
+        ('Elasticsearch','Lưu suricata-YYYY.MM.DD','Chỉ trong mạng monitoring'),
+        ('Kibana','Hiển thị dashboard','Chỉ bind 127.0.0.1:5601'),
+    ])
+    para(d,'Vì tiêu tốn RAM, ba container SIEM thuộc profile siem của cùng Compose và chỉ được bật khi thêm --siem. Đây là một hệ thống với log chung, không phải lab IDS/IPS khác dùng IP 192.168.106.x.')
+
+    new_page(d,'CHƯƠNG 4 – PHƯƠNG PHÁP KIỂM THỬ')
+    d.add_heading('4.1. Kiểm thử hồi quy của 2.1',2)
+    old=[('T01','Outside → Web 8080','ALLOW'),('T02','Outside → Office 8080','DROP'),
+         ('T03','Outside → Web 9090','DROP'),('T04','Office → Web 8080','ALLOW'),
+         ('T05','Office → Outside 8080','ALLOW'),('T06','Web → Office 8080','DROP'),
+         ('T07','Web → Outside 8080','DROP'),('T08','Remote VPN → Office 8080','ALLOW'),
+         ('T09','Remote VPN → Office 9090','DROP'),('T10','Remote External → Web 8080','ALLOW'),
+         ('T11','Office → Web 9090','DROP'),('T12','WireGuard latest handshake','RECENT')]
+    table(d,['ID','Luồng thử','Kỳ vọng'],old)
+    para(d,'Trong các case DROP, listener đích trên 9090 vẫn được khởi động và xác minh bằng localhost trước test. Phía gửi sẽ timeout, đồng thời bộ đếm forward_drop phải tăng. T08/T12 cùng phải đạt để xác nhận VPN vừa bắt tay vừa cho phép truy cập Office.')
+
+    new_page(d,'4.2. Kiểm thử IDS/IPS trên cùng luồng')
+    new=[('S00','HTTP sạch','ALLOW, không blocked'),
+         ('S01','SQL Injection OR 1=1','DROP nếu IPS / ALERT nếu IDS'),
+         ('S02','Reflected XSS','DROP nếu IPS / ALERT nếu IDS'),
+         ('S03','User-Agent C2','DROP nếu IPS / ALERT nếu IDS'),
+         ('S04','POST chứa MSSV','DROP nếu IPS / ALERT nếu IDS'),
+         ('S05','Directory traversal','DROP nếu IPS / ALERT nếu IDS'),
+         ('S06','Pattern command injection','DROP nếu IPS / ALERT nếu IDS'),
+         ('S07','Truy cập /admin/login','ALERT, HTTP vẫn hợp lệ'),
+         ('S08','User-Agent sqlmap','ALERT, HTTP vẫn hợp lệ'),
+         ('S09','Bộ đếm NFQUEUE tăng','INCREASE'),
+         ('S10','Nmap 30 cổng SYN','ALERT SID 1000001'),
+         ('S11','70 SYN giới hạn tốc độ','ALERT SID 1000002')]
+    table(d,['ID','Kịch bản','Kỳ vọng'],new)
+    para(d,'Tập thử nhằm kiểm tra cả hai chiều: lưu lượng sạch phải đi qua, payload có chữ ký bị chặn ở IPS, hành động alert vẫn trả HTTP bình thường. Nmap/hping3 chỉ dùng IP Web trong mạng lab, không phát gói ra Internet và không thử gây tải lớn.')
+
+    new_page(d,'4.3. Cách đo độc lập và tránh kết luận sai')
+    numbered(d,['Chạy 19 unit test không cần Docker để kiểm tra template, topology và quyền.',
+                'Khởi động Docker Engine, chạy lab.py start --mode ips và xác nhận 6 container healthy.',
+                'Chạy curl từng luồng, ghi cả stdout, mã thoát, nft forward_drop trước/sau.',
+                'Đối chiếu SID và alert.action trong EVE sau từng payload; không coi timeout đơn lẻ là bằng chứng.',
+                'Đối chiếu WireGuard handshake mới, tuyến ip route get tới Office qua wg0.',
+                'Bật SIEM, chờ Filebeat và chứng minh sự kiện xuất hiện trong Elasticsearch/Kibana.',
+                'Lưu screenshots thật, log và kiểm tra summary.json/ integrated_live.json.'])
+    para(d,'Biến số khiến kết quả lệch gồm kernel WSL không có NFQUEUE, Suricata không parse HTTP trên cổng 8080, thiếu capability NET_ADMIN/NET_RAW, Docker Engine chưa khởi động, hoặc ELK thiếu RAM. Những lỗi này phải được xử lý trước khi công bố nghiệm thu.')
+
+    new_page(d,'4.4. Kết quả đã thu thập được')
+    table(d,['Loại','Kết quả','Mức độ bằng chứng'],[
+         ('Unit test Python offline','19/19 PASS','Đã chạy trên mã nguồn tích hợp'),
+         ('Docker build + Suricata -T','CHƯA XÁC NHẬN','Cần Docker Engine thật'),
+         ('12 ca Firewall/VPN live', ('PASS' if LIVE_OK else 'CHƯA XÁC NHẬN'), 'Cần log tích hợp'),
+         ('12 ca IDS/IPS live', ('PASS' if LIVE_OK else 'CHƯA XÁC NHẬN'), 'Cần alert.action và counter'),
+         ('Filebeat/Elasticsearch/Kibana','CHƯA XÁC NHẬN','Cần Dashboard với dữ liệu thật'),
+    ])
+    if LIVE:
+        d.add_heading('Dữ liệu live hiện có',2)
+        table(d,['Trường','Giá trị'],[
+            ('MSSV', LIVE.get('mssv')),('Chế độ',LIVE.get('mode')),
+            ('Số test', LIVE.get('total')),('PASS',LIVE.get('pass_count'))])
     else:
-        shutil.copyfile(temp/'README.docx',R/'README.docx')
+        para(d,'Không tồn tại srcs/evidence/integrated_live.json tại thời điểm tạo báo cáo. Không chuyển số liệu PASS từ lab 2.1/2.2 riêng sang báo cáo hợp nhất.')
+
+    new_page(d,'4.5. Kịch bản demo thực tế')
+    code(d,'cd ~/BTL2_UNIFIED/srcs\nsudo python3 lab.py preflight\npython3 -m unittest -v test_static\nsudo env COMPOSE_BAKE=false python3 lab.py start --mode ips\nsudo python3 lab.py status\nsudo python3 lab.py test --suite all\nsudo docker compose -f generated/compose.json exec -T firewall nft list table inet lab\nsudo docker compose -f generated/compose.json exec -T remote wg show wg0\nsudo docker compose -f generated/compose.json exec -T firewall tail -n 30 /var/log/suricata/eve.json')
+    para(d,'Nếu máy đủ RAM và có Internet tải image ELK lần đầu, chạy start --mode ips --siem, sau đó siem/setup_dashboard.py và mở Kibana trên localhost:5601. Cuối buổi chạy lab.py stop, không reset khi cần giữ log.')
+    para(d,'Trong demo giải thích thứ tự: 1) phân vùng và tường lửa; 2) VPN Remote; 3) Suricata nhìn gói đi qua Firewall; 4) thử HTTP sạch; 5) thử payload và đối chiếu blocked log; 6) mở dashboard. Tất cả phải trên cùng IP 10.20.x.x và cùng Compose btl2unified.')
+
+    new_page(d,'CHƯƠNG 5 – ĐÁNH GIÁ VÀ GIỚI HẠN')
+    d.add_heading('5.1. Giá trị đạt được về mặt thiết kế',2)
+    bullets(d,['Giữ nguyên quy hoạch IP theo MSSV và ma trận quyền của 2.1.',
+               'Không can thiệp DOCKER-USER hay Firewall trên máy WSL host.',
+               'Dùng hook NFQUEUE trước stateful Firewall để không bỏ lọt SYN/HTTP cần giám sát.',
+               'Tách log qua volume read-only, không cấp quyền truy cập mạng Internal cho SIEM.',
+               'Bổ sung test âm/dương cho SQLi, XSS, C2, Hex, traversal, tooling, quét và SYN burst.'])
+    d.add_heading('5.2. Những điểm chưa đạt',2)
+    bullets(d,['Chưa có bằng chứng kiểm thử live trên kernel WSL thực tế, dù 19 unit test PASS.',
+               'Các chữ ký không giải quyết kỹ thuật né tránh, request body đa dạng, HTTPS/TLS, hoặc DDoS tải lớn.',
+               'Web là HTTP test endpoint, chưa tích hợp lại image DVWA cũ.',
+               'SIEM bản 7.17 tắt X-Pack vì chỉ đặt trên mạng nội bộ trong Docker; không phù hợp production.',
+               'Tính sẵn sàng của NFQUEUE và khả năng khởi động Suricata còn phụ thuộc kernel, Docker và năng lực máy host.'])
+
+    new_page(d,'5.3. Hướng nâng cấp và kế hoạch nghiệm thu')
+    numbered(d,['Trên Ubuntu thật, xây dựng image và chạy lệnh suricata -T để chốt cú pháp rule và YAML.',
+                'Xác nhận nfnetlink_queue, sớm khắc phục nếu WSL2 thiếu tính năng; ưu tiên Linux VM thay vì tắt IPS.',
+                'Giữ toàn bộ 12 test 2.1, chạy lần lượt 12 test mới và kiểm tra kết quả EVE.',
+                'Tạo bảng test gắn SID, ảnh chụp từng ca, lỗi xuất hiện và cách sửa đã kiểm chứng.',
+                'Dùng test hợp lệ sát mẫu tấn công để kiểm tra false positive, đặc biệt SQLi/XSS pattern.',
+                'Bổ sung DVWA thực sự vào DMZ như dịch vụ huấn luyện tùy chọn trong network namespace riêng.',
+                'Hoàn thiện dashboard/Kibana mapping, bật lưu trữ SIEM và gom lại báo cáo 20–30 trang.',
+                'Chỉ chốt nội dung “hoàn thành BTL2” sau khi toàn bộ acceptance A1–A9 có bằng chứng.'])
+
+    new_page(d,'PHỤ LỤC – TÀI LIỆU VÀ THÔNG TIN')
+    bullets(d,['Đề bài BAI_TAP_LON-HK261.doc của học phần.',
+               'Repository 2.1: https://github.com/Tom-spec1/ANM-MM-BTL2.1',
+               'Repository 2.2: https://github.com/thuongng22/ANM-MM-BTL2.2',
+               'Suricata v7: https://docs.suricata.io/en/suricata-7.0.3/setting-up-ipsinline-for-linux.html',
+               'Ubuntu Suricata 7.0.3: https://packages.ubuntu.com/noble/suricata',
+               'nftables: https://wiki.nftables.org/wiki-nftables/index.php/Queueing_to_userspace',
+               'Elastic Stack 7.17: https://www.elastic.co/guide/en/elastic-stack/7.17/index.html',
+               'Docker Compose/Network namespaces: https://docs.docker.com/'])
+    para(d,'Phiên bản báo cáo được tạo từ mã nguồn, thời điểm chạy được chứng minh bằng log riêng. Người nộp cần bổ sung thông tin nhóm, hình ảnh nghiệm thu và đối chiếu yêu cầu giáo viên trước khi xuất bản cuối.')
+
+    path=ROOT/'Bao_cao_BTL2_Tich_hop_DRAFT.docx'
+    d.save(path)
+    print('Created',path, 'Live verified?',LIVE_OK)
+    return path
+
+
+def usage_doc():
+    doc=Document();configure(doc)
+    doc.add_heading('HƯỚNG DẪN SỬ DỤNG – BTL2 TÍCH HỢP',0)
+    doc.add_paragraph(STATE)
+    lines=(ROOT/'README.md').read_text(encoding='utf-8').splitlines()
+    for line in lines:
+        if not line.strip():continue
+        if line.startswith('### '): doc.add_heading(line[4:],3)
+        elif line.startswith('## '):doc.add_heading(line[3:],2)
+        elif line.startswith('# '):doc.add_heading(line[2:],1)
+        else:doc.add_paragraph(line)
+    p=ROOT/'README.docx';doc.save(p);print('Created',p)
+    return p
+
+
+if __name__=='__main__':
+    report()
+    usage_doc()

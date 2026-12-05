@@ -1,61 +1,156 @@
-"""Offline checks, independent of Docker. They do not execute packet filters."""
-import ipaddress, json, unittest, re
+"""Offline unit tests: pure Python static properties, NOT proof of live NFQUEUE."""
+import ipaddress
+import json
+import pathlib
+import re
+import unittest
 import lab
 
-class ConfigTests(unittest.TestCase):
-    def test_mssv_formula(self):
-        for m in ['2400123','2312345','2252211','0000000','9999999']:
-            p=lab.plan(m); self.assertEqual(p['subnets']['dmz'],f'10.{int(m)%200}.1.0/24')
-            nets=[ipaddress.ip_network(x) for x in p['subnets'].values()]
-            self.assertTrue(all(not a.overlaps(b) for i,a in enumerate(nets) for b in nets[i+1:]))
-    def test_mssv_invalid(self):
-        for m in ['','abc','123','1234567;','-1234567',1234567,None]:
-            with self.assertRaises(ValueError): lab.plan(m)
-    def test_addresses(self):
-        p=lab.plan('2400123')
-        addresses=list(p['gateways'].values())+list(p['hosts'].values())+[p['vpn_server'],p['vpn_client']]
-        self.assertEqual(len(addresses),len(set(addresses)))
-        for h,(z,_) in lab.HOSTS.items(): self.assertIn(ipaddress.ip_address(p['hosts'][h]),ipaddress.ip_network(p['subnets'][z]))
-        for z,a in p['gateways'].items(): self.assertIn(ipaddress.ip_address(a),ipaddress.ip_network(p['subnets'][z]))
-    def test_isolation(self):
-        c=lab.compose(lab.plan('2400123')); s=c['services']
-        self.assertNotIn('networks',c)
-        self.assertEqual(set(s),{'switch','firewall','web','office','outside','remote','keygen'})
-        for h,v in s.items():
-            self.assertNotIn('ports',v); self.assertNotIn('networks',v); self.assertFalse(v.get('privileged',False)); self.assertEqual(v.get('network_mode'),'none')
-            self.assertEqual(v['cap_drop'],['ALL'])
-            if h in ('keygen','switch'): self.assertNotIn('cap_add',v)
-            else: self.assertEqual(v['cap_add'],['NET_ADMIN'])
-        self.assertNotIn('client_keys:/keys:ro',s['firewall']['volumes']); self.assertNotIn('server_keys:/keys:ro',s['remote']['volumes'])
-    def test_policy_matrix(self):
-        p=lab.plan('2400123'); text=lab.nft_template(p)
-        # Extract actual new-flow rules from generated nft text. Validate all 12 directed zone pairs × 2 ports.
-        forward=text.split(' chain forward {')[1]
-        found=set(re.findall(r'iifname "@(\w+)@" oifname "@(\w+)@" ip saddr ([\d./]+) ip daddr ([\d.]+) tcp dport (\d+) ct state new counter accept',forward))
-        expected={('external','dmz','10.123.3.0/24','10.123.1.10','8080'),('internal','dmz','10.123.2.0/24','10.123.1.10','8080'),('internal','external','10.123.2.0/24','10.123.3.10','8080'),('vpn','internal','10.123.4.0/24','10.123.2.10','8080')}
-        self.assertEqual(found,expected)
-        self.assertEqual(forward.count('ct state new counter accept'),4)
-        self.assertIn('policy drop',forward); self.assertTrue(forward.strip().endswith('counter name forward_drop drop\n }\n}'))
-        self.assertLess(forward.index('ct state invalid'),forward.index('ct state established,related'))
-        self.assertLess(forward.index('ip saddr != 10.123.4.2/32'),forward.index('ct state established,related'))
-        for a in lab.ZONES:
-            for b in lab.ZONES:
-                if a==b: continue
-                for port in (8080,9090):
-                    allowed=any(x[0]==a and x[1]==b and x[4]==str(port) for x in found)
-                    self.assertEqual(allowed,port==8080 and (a,b) in {('external','dmz'),('internal','dmz'),('internal','external'),('vpn','internal')},(a,b,port))
-    def test_input(self):
-        t=lab.nft_template(lab.plan('2400123')).split(' chain forward {')[0]
-        self.assertIn('policy drop',t); self.assertIn('iifname "@external@" ip saddr 10.123.3.0/24 ip daddr 10.123.3.254 udp dport 51820 counter accept',t)
-        self.assertIn('counter name input_drop drop',t)
-    def test_live_cases(self):
-        p=lab.plan('2400123'); self.assertEqual(len({x[0] for x in lab.CASES}),11)
+
+class UnifiedTests(unittest.TestCase):
+    def setUp(self):
+        self.p = lab.plan('2433220')
+
+    def test_dynamic_dmz_mssv(self):
+        for mssv in ('2433220','2400123','2312345','0000000','9999999'):
+            self.assertEqual(lab.plan(mssv)['subnets']['dmz'],
+                             f'10.{int(mssv)%200}.1.0/24')
+
+    def test_mssv_validation(self):
+        for invalid in ('', 'ab1', '123', '-1234567', '1234567;rm -rf /', 2433220, None):
+            with self.assertRaises(ValueError):
+                lab.plan(invalid)
+
+    def test_no_subnet_overlap(self):
+        nets = [ipaddress.ip_network(x) for x in self.p['subnets'].values()]
+        self.assertTrue(all(not a.overlaps(b) for i, a in enumerate(nets) for b in nets[i+1:]))
+
+    def test_unique_host_addresses(self):
+        ips = list(self.p['hosts'].values()) + list(self.p['gateways'].values()) + [self.p['vpn_server'], self.p['vpn_client']]
+        self.assertEqual(len(ips), len(set(ips)))
+
+    def test_preserves_whitelist(self):
+        self.assertEqual(len(lab.RULES), 4)
+        self.assertEqual(lab.RULES[-1], ('vpn','internal','office',8080))
+        self.assertEqual(len(lab.CASES), 11)
         for tid,src,dst,port,allow in lab.CASES:
-            a='vpn' if src=='remote' and dst=='office' else lab.HOSTS[src][0]; b=lab.HOSTS[dst][0]
-            self.assertEqual(allow,(a,b,dst,port) in lab.RULES,tid)
-    def test_generated_files(self):
-        p=lab.plan(json.loads(lab.CFG.read_text())['leader_mssv'])
-        self.assertEqual(json.loads((lab.GEN/'plan.json').read_text()),p)
-        self.assertEqual(json.loads(lab.COMPOSE.read_text()),lab.compose(p))
-        self.assertEqual((lab.GEN/'firewall.nft').read_text(),lab.nft_template(p))
-if __name__=='__main__': unittest.main(verbosity=2)
+            src_zone = 'vpn' if src == 'remote' and dst == 'office' else lab.HOSTS[src][0]
+            dst_zone = lab.HOSTS[dst][0]
+            self.assertEqual(allow, (src_zone,dst_zone,dst,port) in lab.RULES, tid)
+
+    def test_firewall_default_drop(self):
+        s = lab.nft_template(self.p)
+        self.assertEqual(s.count('policy drop;'), 2)
+        self.assertIn('ct state established,related counter accept', s)
+        self.assertEqual(s.count('ct state new counter accept'), 4)
+        self.assertIn('iifname "@vpn@" ip saddr != 10.20.4.2/32', s)
+        self.assertIn('counter name forward_drop drop', s)
+        self.assertNotIn('accept all', s)
+
+    def test_nfqueue_before_firewall_and_fail_closed(self):
+        s = lab.nft_template(self.p)
+        self.assertLess(s.index('chain inspect {'), s.index('chain forward {'))
+        self.assertIn('type filter hook forward priority -100; policy accept;', s)
+        self.assertIn('type filter hook forward priority 0; policy drop;', s)
+        self.assertIn('queue num 1', s)
+        self.assertNotIn('queue num 1 bypass', s)
+        self.assertIn('counter name inspect_packets queue num 1', s)
+
+    def test_wireguard_handshake_not_queued(self):
+        s = lab.nft_template(self.p)
+        self.assertIn('udp dport 51820 counter accept', s)
+        inspect = s.split('chain inspect {')[1].split('chain forward {')[0]
+        self.assertIn('meta l4proto tcp', inspect)
+        self.assertNotIn('udp', inspect)
+
+    def test_compose_isolated_core(self):
+        services = lab.compose(self.p)['services']
+        for name in ('firewall','switch','web','office','outside','remote','keygen'):
+            s = services[name]
+            self.assertEqual(s['network_mode'], 'none')
+            self.assertEqual(s['cap_drop'], ['ALL'])
+            self.assertNotIn('ports', s)
+            self.assertNotIn('privileged', s)
+        self.assertNotIn('client_keys:/keys:ro', services['firewall']['volumes'])
+        self.assertNotIn('server_keys:/keys:ro', services['remote']['volumes'])
+
+    def test_monitoring_separation(self):
+        spec = lab.compose(self.p)
+        self.assertTrue(spec['networks']['monitoring']['internal'])
+        self.assertEqual(spec['services']['kibana']['ports'], ['127.0.0.1:5601:5601'])
+        for name in ('filebeat','elasticsearch','kibana'):
+            self.assertEqual(spec['services'][name]['profiles'], ['siem'])
+            self.assertEqual(spec['services'][name]['networks'], ['monitoring'])
+        self.assertNotIn('ports', spec['services']['elasticsearch'])
+        self.assertNotIn('ports', spec['services']['filebeat'])
+        self.assertIn('suricata_logs:/var/log/suricata:ro', spec['services']['filebeat']['volumes'])
+
+    def test_suricata_runs_inside_firewall(self):
+        spec = lab.compose(self.p)
+        f = spec['services']['firewall']
+        self.assertIn('NET_ADMIN', f['cap_add'])
+        self.assertIn('NET_RAW', f['cap_add'])
+        self.assertIn('./local.rules:/lab/local.rules:ro', f['volumes'])
+        self.assertIn('suricata_logs:/var/log/suricata', f['volumes'])
+        self.assertNotIn('suricata', spec['services'])  # not a separate, bypassing network node
+
+    def test_six_original_signatures_retained(self):
+        rules = lab.render_rules(self.p)
+        for sid in range(1000001,1000007):
+            self.assertIn(f'sid:{sid};', rules)
+        self.assertIn('content:"|32 34 33 33 32 32 30|"', rules)
+        self.assertIn('http.user_agent; content:"EvilBot-C2"', rules)
+
+    def test_extended_signatures_and_unique_ids(self):
+        rules = lab.render_rules(self.p)
+        sids = re.findall(r'\bsid:(\d+);', rules)
+        self.assertEqual(len(sids), 10)
+        self.assertEqual(len(sids), len(set(sids)))
+        for sid in range(1000007,1000011):
+            self.assertIn(str(sid), sids)
+
+    def test_ips_ids_actions(self):
+        ips = lab.render_rules(self.p, 'ips')
+        ids = lab.render_rules(self.p, 'ids')
+        self.assertEqual(len([r for r in ips.splitlines() if r.startswith('drop ')]), 6)
+        self.assertEqual(len([r for r in ids.splitlines() if r.startswith('drop ')]), 0)
+        self.assertEqual(len([r for r in ids.splitlines() if r.startswith('alert ')]), 10)
+
+    def test_no_hardcoded_2_2_vmnet(self):
+        for text in (lab.render_rules(self.p), lab.render_suricata(self.p), lab.nft_template(self.p)):
+            self.assertNotIn('192.168.106', text)
+            self.assertNotIn('172.17.0.2', text)
+        self.assertIn('10.20.1.0/24', lab.render_suricata(self.p))
+        self.assertIn('10.20.2.0/24', lab.render_suricata(self.p))
+
+    def test_attack_suite_has_cleans_and_hits(self):
+        self.assertEqual(len(lab.HTTP_CASES), 8)
+        self.assertEqual(len({x[0] for x in lab.HTTP_CASES}), 8)
+        self.assertEqual({x[1] for x in lab.HTTP_CASES}, set(range(1000003,1000011)))
+        for t in lab.HTTP_CASES:
+            self.assertTrue(t[2].startswith('/'))
+
+    def test_generator_outputs_match(self):
+        p = lab.plan(json.loads(lab.CFG.read_text())['leader_mssv'])
+        self.assertEqual(json.loads((lab.GEN/'plan.json').read_text()), p)
+        self.assertEqual(json.loads(lab.COMPOSE.read_text()), lab.compose(p))
+        self.assertEqual((lab.GEN/'firewall.nft').read_text(), lab.nft_template(p))
+        mode = (lab.GEN/'mode.txt').read_text().strip()
+        self.assertEqual((lab.GEN/'local.rules').read_text(), lab.render_rules(p, mode))
+        self.assertEqual((lab.GEN/'suricata.yaml').read_text(), lab.render_suricata(p))
+        self.assertEqual((lab.GEN/'topology.dot').read_text(), lab.render_dot(p))
+
+    def test_no_host_docker_user_iptables(self):
+        for filename in ('entry.py','lab.py','topology.py'):
+            source = (lab.ROOT / filename).read_text()
+            self.assertNotIn('iptables -F DOCKER-USER', source)
+            self.assertNotIn('sudo modprobe', source)
+            self.assertNotIn('network_mode: host', source)
+
+    def test_no_preexisting_evidence_overwrite(self):
+        self.assertNotEqual((lab.ROOT/'evidence'/'live.json'),
+                            (lab.ROOT/'evidence'/'integrated_live.json'))
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)

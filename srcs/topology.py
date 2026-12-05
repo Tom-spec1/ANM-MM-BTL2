@@ -18,7 +18,7 @@ def attach(dc,p,hosts):
             raise RuntimeError(f"Missing unique lab service: {svc}")
         item=json.loads(run('docker','inspect',cid))[0]
         labels=item['Config']['Labels']
-        if (labels.get('com.docker.compose.project')!='btl21' or
+        if (labels.get('com.docker.compose.project')!='btl2unified' or
             labels.get('com.docker.compose.service')!=svc or
             item['HostConfig']['NetworkMode']!='none' or
             not item['State']['Running'] or item['State']['Pid']<=0):
@@ -58,7 +58,7 @@ def attach(dc,p,hosts):
             raise
     for svc in services:
         dc('exec','-T',svc,'touch','/tmp/wired')
-    print("Private switch and seven Ethernet links ready",flush=True)
+    print("Unified private switch and seven Ethernet links ready",flush=True)
 
 def wait_healthy(dc,services,timeout=90):
     deadline=time.monotonic()+timeout

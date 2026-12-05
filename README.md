@@ -1,44 +1,144 @@
-# BTL 2.1 — Tường lửa và VPN
+# BTL 2 — Hệ thống chung Firewall, WireGuard, Suricata IDS/IPS và SIEM
 
-Mô hình mạng doanh nghiệp gồm Internal, DMZ, External, tường lửa Stateful (nftables) và VPN WireGuard. Hệ thống được triển khai trong Docker trên Linux/Ubuntu WSL2.
+**Mô hình hợp nhất 2.1 + 2.2** • MSSV nhóm trưởng: `2433220` • DMZ: `10.20.1.0/24`
 
-**Kết quả nghiệm thu:** 8/8 kiểm thử tĩnh, 12/12 kiểm thử mạng thực tế; 6/6 container healthy.
+> **TÌNH TRẠNG NGHIỆM THU:** 19/19 bài kiểm thử Python tĩnh đã PASS trong môi trường dựng mã nguồn. **Chưa chạy Docker live / Suricata -T / NFQUEUE / ELK trên máy Ubuntu WSL2 thực tế.** Không sử dụng kết quả này như bằng chứng đã chạy thành công demo. Kết quả live chỉ hợp lệ sau khi chạy `lab.py test` và kiểm tra `evidence/integrated_live.json` trên máy thật.
 
-MSSV nhóm trưởng: `2433220`. Dải DMZ: `10.20.1.0/24`.
+## 1. Kiến trúc — một hệ thống thay vì hai lab
 
-![Sơ đồ mạng](srcs/generated/topology.png)
+```
+EXTERNAL 10.20.3.0/24
+  outside 10.20.3.10       remote 10.20.3.20 (VPN 10.20.4.2)
+            \                 /
+          br-external (container switch)
+                    |
+           FIREWALL 10.20.3.254
+         nftables stateful default DROP
+         + WireGuard 10.20.4.1 / UDP 51820
+         + Suricata 7.0.3 / NFQUEUE 1
+           /                      \
+    br-dmz                        br-internal
+     |                                 |
+  web 10.20.1.10:8080/9090     office 10.20.2.10:8080/9090
 
-## Chuẩn bị
-
-- Linux hoặc Ubuntu WSL2, Python 3.9+, Docker Engine và Docker Compose v2.
-- iproute2, nsenter; kernel hỗ trợ nftables, conntrack, WireGuard.
-- Quyền root Linux để nối các namespace riêng của lab.
-- Internet khi build image lần đầu.
-
-## Chạy hệ thống
-
-Bảo đảm Docker daemon đang chạy trong Linux. Trong Ubuntu WSL2 không dùng systemd, mở terminal root chạy `dockerd` và giữ terminal đó trong phiên demo. Mở terminal root khác, chuyển tới thư mục `srcs` và chạy:
-
-```sh
-python3 lab.py generate
-python3 -m unittest -v test_static
-python3 lab.py start
-python3 lab.py test
-python3 lab.py status
-python3 lab.py stop
+ Suricata eve.json (named volume) --[read-only]--> Filebeat
+                       --> Elasticsearch 7.17 --> Kibana 7.17 (localhost:5601)
 ```
 
-Mạng mô phỏng không có uplink Internet, không công bố cổng và không dùng host network. Các container có namespace riêng, nối vào ba bridge trong container Switch. Không chạy đồng thời hai bản dùng cùng project name `btl21`.
+- **Phần 2.1 vẫn là core:** 3 bridge riêng, 7 cặp veth, 6 container chính và 4 luật kết nối mới được phép; Firewall chặn mặc định; WireGuard truy cập Office qua `wg0`.
+- **Phần 2.2 chạy ngay trong namespace Firewall:** Suricata kiểm tra TCP chuyển tiếp bằng NFQUEUE tại hook `forward priority -100`. Sau khi Suricata cho qua, `nftables forward priority 0` tiếp tục kiểm tra IP/cổng/state. Suricata **không thay thế** chính sách Firewall.
+- **IDS và IPS:** IDS dùng `alert` trên các chữ ký; IPS dùng `drop` cho 6 chữ ký nguy hại. Cả hai đều dùng NFQUEUE; phân biệt ở hành động luật. Log JSON dùng chung cho Filebeat.
+- **Giám sát SIEM tùy chọn do RAM:** Elasticsearch, Kibana, Filebeat thuộc cùng Compose `btl2unified` dưới profile `siem`, không có mạng trực tiếp vào External/DMZ/Internal. Chỉ Kibana được công bố trên `127.0.0.1:5601`, không mở cổng trên LAN.
+- **Máy Web thử nghiệm:** HTTP service Python thật, lắng nghe 8080 và 9090, cho phép kiểm thử nội dung SQLi/XSS qua URL/header/body. **Đây không phải DVWA gốc**; DVWA ở repo 2.2 ban đầu chưa được nhúng vào bản tích hợp. Không được giới thiệu là DVWA khi demo.
 
-## Đổi MSSV
+## 2. Yêu cầu máy chạy
 
-Dừng lab, chạy `python3 lab.py generate --mssv 1234567` (thay bằng MSSV nhóm trưởng), sau đó chạy lại kiểm thử tĩnh và live. Từ thư mục gốc, chạy `python3 build_docs.py` (cần python-docx và Pillow) để cập nhật sơ đồ và báo cáo theo cấu hình và kết quả hiện tại.
+- Ubuntu Linux hoặc Ubuntu WSL2 chạy Docker Engine trong cùng Linux; Python 3.9+, Docker Compose v2, `ip`, `nsenter` và quyền root để tạo veth trong namespace riêng.
+- Docker lần đầu cần Internet để tải Ubuntu 24.04 + gói `suricata` 7.0.3 và Elastic images.
+- **Kernel phải hỗ trợ Netfilter NFQUEUE (`nfnetlink_queue`), nftables, conntrack và WireGuard.** Nếu WSL2 không có NFQUEUE, **không dùng `queue ... bypass` để giả PASS**; nên chạy bằng Linux VM có module hỗ trợ.
+- Với SIEM nên có ít nhất 3–4 GiB RAM rảnh; không thêm `--siem` nếu máy thiếu RAM.
+- Không có port public cho lab hoặc Elasticsearch. Máy host chỉ có Kibana loopback nếu bật SIEM.
 
-## Tài liệu
+## 3. Khởi động (Ubuntu terminal; không chạy bằng Python Windows)
 
-- [Báo cáo kỹ thuật](Bao_cao_2.1.docx)
-- [Hướng dẫn sử dụng](README.doc)
-- [Kết quả nghiệm thu](srcs/evidence/live.json)
-- [Tài liệu tham khảo](refs/REFERENCES.md)
+```bash
+cd ~/BTL2_UNIFIED/srcs
+sudo python3 lab.py preflight
+sudo python3 lab.py generate
+python3 -m unittest -v test_static
+sudo env COMPOSE_BAKE=false python3 lab.py start --mode ips
+sudo python3 lab.py status
+sudo python3 lab.py test --suite all
+```
 
-`lab.py reset` dọn cả volume khóa VPN của project. Khóa riêng được sinh tại runtime, không lưu trong repository.
+`start` khởi động và nối mạng đủ 6 container, kiểm tra Suricata đã bind queue số 1; nếu lỗi sẽ hạ **chỉ stack riêng `btl2unified`**. Không đụng `DOCKER-USER` hay Firewall trên host. Script tự kiểm tra `nft list`, WireGuard và process Suricata trước khi container được coi là healthy.
+
+Chạy cả ELK:
+
+```bash
+sudo env COMPOSE_BAKE=false python3 lab.py start --mode ips --siem
+sudo python3 siem/setup_dashboard.py
+```
+
+Mở `http://localhost:5601/app/dashboards#/view/btl2-unified` trên Windows. Nếu vừa khởi động Elasticsearch/Kibana, kiểm tra `sudo docker compose -f generated/compose.json --profile siem ps` và truy cập lại khi các dịch vụ đã sẵn sàng. `setup_dashboard.py` tạo data view và dashboard mới trực tiếp qua API Kibana nội bộ; chưa có kết quả xác minh live.
+
+Chạy chế độ IDS chỉ ghi cảnh báo (luật chặn chuyển thành luật báo động):
+
+```bash
+sudo env COMPOSE_BAKE=false python3 lab.py start --mode ids
+sudo python3 lab.py test --suite all
+```
+
+Lưu ý: `start` dừng instance cũ trước khi dựng lại, không chạy IDS và IPS như hai hệ thống tách biệt đồng thời.
+
+Dọn lab (giữ volume khóa, EVE, Elasticsearch):
+
+```bash
+sudo python3 lab.py stop
+```
+
+Chỉ khi **thật sự muốn xóa** volume khóa VPN, EVE và dữ liệu SIEM:
+
+```bash
+sudo python3 lab.py reset
+```
+
+## 4. Kiểm thử và bằng chứng
+
+- **T01–T11:** kết nối 2.1 theo ma trận 5 ALLOW / 6 DROP, xác nhận listener tồn tại trước khi test.
+- **T12:** `latest handshake` WireGuard mới và hợp lệ.
+- **S00:** HTTP bình thường tới Web; không được IPS chặn nhầm.
+- **S01–S06:** thử SQLi, XSS, C2 User-Agent, payload Hex MSSV, traversal, command-injection-pattern; IPS phải chặn, IDS chỉ cảnh báo.
+- **S07–S08:** đường dẫn admin và User-Agent sqlmap; chỉ cảnh báo, HTTP vẫn được phép.
+- **S09:** bộ đếm NFQUEUE `inspect_packets` thực sự tăng.
+- **S10:** quét 30 cổng SYN bằng Nmap trong mạng mô phỏng, yêu cầu cảnh báo Port Scan.
+- **S11:** 70 SYN giới hạn tốc độ gửi tới Web, yêu cầu cảnh báo SYN Flood. Đây không phải stress test DDoS.
+
+Tổng **24 ca live kỳ vọng**. `evidence/integrated_live.json` mới được tạo sau khi test thực sự. Trạng thái PASS của test code **không thay thế** PASS của kiểm thử live.
+
+Khi kiểm chứng IPS, nhìn đồng thời `curl` thất bại **và** EVE `alert.action=blocked`. Với Firewall thuần, nhìn `curl` timeout **và** `forward_drop` tăng. Nếu chỉ timeout mà không có log/counter phù hợp thì test FAIL.
+
+Kiểm tra thủ công:
+
+```bash
+sudo docker compose -f generated/compose.json exec -T firewall nft list table inet lab
+sudo docker compose -f generated/compose.json exec -T firewall tail -n 30 /var/log/suricata/eve.json
+sudo docker compose -f generated/compose.json exec -T remote wg show wg0
+sudo docker compose -f generated/compose.json exec -T remote ip route get 10.20.2.10
+```
+
+## 5. Giới hạn, sự cố và mức độ tin cậy
+
+1. Bộ luật chỉ nhận diện chữ ký và các mẫu cụ thể, **không** chặn mọi SQLi, XSS, DDoS hoặc mã độc. HTTPS chưa được giải mã nên URI bên trong TLS không phân tích được.
+2. Web demo là endpoint thử nghiệm HTTP, chưa cài DVWA chính thức; SIEM dashboard mới cần xác nhận việc import và mapping `suricata-*` trên môi trường Docker thật.
+3. Khi không có kernel NFQUEUE, Suricata không khởi động inline. **Không đổi sang `queue bypass` để làm test xanh**, vì như vậy gói độc có thể đi qua không kiểm tra.
+4. Chạy Suricata chung container Firewall là chủ ý của bài học. Trong triển khai thực tế cần giám sát tiến trình, theo dõi tài nguyên và cập nhật luật thường xuyên.
+5. `nft` mặc định chặn, `no-new-privileges`, container dùng `network_mode: none`, không có WAN uplink. Tuy nhiên bản này vẫn là **lab mô phỏng**, không phải tường lửa triển khai cho doanh nghiệp.
+6. Nhóm chỉ được nộp kết quả live sau khi chạy thành công trên WSL/Linux và kiểm tra ảnh chụp thật. Mã nguồn đã kiểm thử tĩnh nhưng **chưa nghiệm thu tích hợp live** trong môi trường tạo gói này.
+
+## 6. Cây file và vai trò
+
+- `srcs/lab.py`: cấu hình, Compose, NFT rules, chế độ IDS/IPS, chạy toàn bộ test.
+- `srcs/topology.py`: 3 bridge, 7 veth trong network namespace mô phỏng.
+- `srcs/entry.py`: cấu hình IP, WireGuard, nạp nftables, khởi động và giám sát Suricata.
+- `srcs/ids/local.rules.tpl`: 10 signature Suricata, giữ 6 SID của nhóm 2.2.
+- `srcs/ids/suricata.yaml.tpl`: cấu hình HOME_NET và EVE, NFQUEUE.
+- `srcs/siem/filebeat.yml`: đọc EVE qua volume read-only, gửi Elasticsearch.
+- `srcs/siem/setup_dashboard.py`: tạo data view và dashboard Kibana qua API localhost.
+- `srcs/test_static.py`: 19 kiểm tra độc lập với Docker.
+- `srcs/generated/`: đầu ra tạo tự động, không sửa thủ công.
+- `srcs/evidence/live.json`: **chỉ là bằng chứng lịch sử của 2.1 cũ**; file `integrated_live.json` mới có thể chứng minh bản tích hợp.
+- `refs/`: nguồn tham khảo và tài liệu đề bài.
+
+## 7. Đối chiếu nguồn gốc
+
+- [Core 2.1 gốc](https://github.com/Tom-spec1/ANM-MM-BTL2.1)
+- [Suricata/ELK 2.2 gốc](https://github.com/thuongng22/ANM-MM-BTL2.2)
+- [Suricata 7 NFQUEUE](https://docs.suricata.io/en/suricata-7.0.3/setting-up-ipsinline-for-linux.html)
+- [Netfilter nftables](https://wiki.nftables.org/wiki-nftables/index.php/Queueing_to_userspace)
+- [Ubuntu 24.04 Suricata 7.0.3](https://packages.ubuntu.com/noble/suricata)
+- [Elastic Stack 7.17](https://www.elastic.co/guide/en/elastic-stack/7.17/index.html)
+
+## 8. Báo cáo tích hợp
+
+Chạy `python3 build_docs.py` tại thư mục gốc nếu đã cài `python-docx`. Script tạo `Bao_cao_BTL2_Tich_hop_DRAFT.docx` và `README.docx`; thông tin live chỉ được đánh dấu đạt khi có `srcs/evidence/integrated_live.json` đầy đủ 24/24 ca. Trước khi nộp cần điền ảnh chụp kiểm thử thật, gắn kết quả SIEM, kiểm tra lại các câu lệnh trên máy nhóm và duyệt lại toàn bộ báo cáo. `README.doc` (Word 97) có thể được tạo bằng LibreOffice từ `README.docx` để đúng cấu trúc đề bài.
