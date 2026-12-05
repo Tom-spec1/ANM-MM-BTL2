@@ -62,12 +62,13 @@
       ],
       "cap_add": [
         "NET_ADMIN",
-        "NET_RAW"
+        "NET_RAW",
+        "NET_BIND_SERVICE"
       ],
       "healthcheck": {
         "test": [
           "CMD-SHELL",
-          "test -f /tmp/ready && curl --noproxy \"*\" -fsS --max-time 2 http://127.0.0.1:8080/ >/dev/null && curl --noproxy \"*\" -fsS --max-time 2 http://127.0.0.1:9090/ >/dev/null"
+          "test -f /tmp/ready && curl --noproxy \"*\" -fsS --max-time 2 http://127.0.0.1:8080/ >/dev/null && curl --noproxy \"*\" -fsS --max-time 2 http://127.0.0.1:9090/ >/dev/null && curl --noproxy \"*\" -fsS --max-time 2 http://127.0.0.1:80/ >/dev/null && curl -k --noproxy \"*\" -fsS --max-time 2 https://127.0.0.1:443/ >/dev/null && dig @10.20.1.10 web.lab.test +short +time=2 +tries=1 | grep -qx 10.20.1.10"
         ],
         "interval": "3s",
         "timeout": "3s",
@@ -95,12 +96,16 @@
       ],
       "cap_add": [
         "NET_ADMIN",
-        "NET_RAW"
+        "NET_RAW",
+        "NET_BIND_SERVICE",
+        "SETUID",
+        "SETGID",
+        "SYS_CHROOT"
       ],
       "healthcheck": {
         "test": [
           "CMD-SHELL",
-          "test -f /tmp/ready && curl --noproxy \"*\" -fsS --max-time 2 http://127.0.0.1:8080/ >/dev/null && curl --noproxy \"*\" -fsS --max-time 2 http://127.0.0.1:9090/ >/dev/null"
+          "test -f /tmp/ready && curl --noproxy \"*\" -fsS --max-time 2 http://127.0.0.1:8080/ >/dev/null && curl --noproxy \"*\" -fsS --max-time 2 http://127.0.0.1:9090/ >/dev/null && nc -z -w 2 127.0.0.1 22"
         ],
         "interval": "3s",
         "timeout": "3s",

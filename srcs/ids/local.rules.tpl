@@ -11,3 +11,10 @@ drop http any any -> $HOME_NET 8080 (msg:"BTL - directory traversal in HTTP URI"
 drop http any any -> $HOME_NET 8080 (msg:"BTL - command injection in URI"; flow:established,to_server; http.uri; pcre:"/(\x3b|%3b|%26%26|&&)(?:\s|%20|\+)*(?:cat|id|whoami|wget|curl)(?:\s|%20|\+)/i"; classtype:web-application-attack; sid:1000008; rev:1;)
 alert http any any -> $HOME_NET 8080 (msg:"BTL - sensitive admin path probe"; flow:established,to_server; http.uri; pcre:"/^\/(?:admin|wp-admin|phpmyadmin)(?:\/|\?|$)/i"; classtype:attempted-recon; sid:1000009; rev:1;)
 alert http any any -> $HOME_NET 8080 (msg:"BTL - suspicious HTTP tooling signature"; flow:established,to_server; http.user_agent; content:"sqlmap"; nocase; classtype:attempted-recon; sid:1000010; rev:1;)
+
+# Practical extension: DNS query, exposed dot-env, TLS SNI, HTTP TRACE.
+# Every signature must have a clean near-neighbor control in common_tests.py.
+alert dns any any -> $HOME_NET 53 (msg:"BTL - suspicious lab DNS exfil name"; dns.query; content:"exfil.lab.test"; nocase; endswith; classtype:policy-violation; sid:1000011; rev:1;)
+drop http any any -> $HOME_NET 80 (msg:"BTL - sensitive dot-env request"; flow:established,to_server; http.uri; content:"/.env"; nocase; classtype:web-application-attack; sid:1000012; rev:1;)
+alert tls any any -> $HOME_NET 443 (msg:"BTL - suspicious lab TLS SNI"; tls.sni; content:"beacon.lab.test"; nocase; endswith; classtype:trojan-activity; sid:1000013; rev:1;)
+drop http any any -> $HOME_NET 80 (msg:"BTL - HTTP TRACE method"; flow:established,to_server; http.method; content:"TRACE"; classtype:attempted-recon; sid:1000014; rev:1;)

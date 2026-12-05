@@ -12,6 +12,7 @@ import signal
 import subprocess
 import sys
 import threading
+from common_services import start_common_services
 import time
 from urllib.parse import parse_qs, urlsplit
 
@@ -174,6 +175,11 @@ def endpoint(role):
             # The victim is a private test endpoint, NOT a full DVWA install.
             self._respond((role + '\n').encode())
 
+        def do_TRACE(self):
+            # TRACE is intentionally observable for the IPS demonstration;
+            # the Suricata layer, not this handler, decides whether to block.
+            self._respond((role + '\n').encode())
+
         def do_POST(self):
             length = min(int(self.headers.get('Content-Length', '0')), 4096)
             if length:
@@ -185,6 +191,8 @@ def endpoint(role):
 
     servers = [http.server.ThreadingHTTPServer(('0.0.0.0', port), Handler)
                for port in (8080, 9090)]
+    # Real common protocol endpoints run only in the isolated lab namespace.
+    servers.extend(start_common_services(role, P, Handler))
     for server in servers:
         threading.Thread(target=server.serve_forever, daemon=True).start()
     pathlib.Path('/tmp/ready').touch()

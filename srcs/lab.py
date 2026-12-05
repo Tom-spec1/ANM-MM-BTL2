@@ -16,6 +16,7 @@ import time
 from typing import Optional
 
 import topology
+import common_tests
 
 ROOT = pathlib.Path(__file__).resolve().parent
 CFG = ROOT / 'config.json'
@@ -28,6 +29,19 @@ RULES = [('external', 'dmz', 'web', 8080),
          ('internal', 'dmz', 'web', 8080),
          ('internal', 'external', 'outside', 8080),
          ('vpn', 'internal', 'office', 8080)]
+# New live services with explicit protocol; preserve original baseline RULES.
+SERVICE_RULES = [
+    ('external', 'dmz', 'web', 'tcp', 80),
+    ('external', 'dmz', 'web', 'tcp', 443),
+    ('external', 'dmz', 'web', 'udp', 53),
+    ('external', 'dmz', 'web', 'tcp', 53),
+    ('internal', 'dmz', 'web', 'tcp', 80),
+    ('internal', 'dmz', 'web', 'tcp', 443),
+    ('internal', 'dmz', 'web', 'udp', 53),
+    ('internal', 'dmz', 'web', 'tcp', 53),
+    ('vpn', 'internal', 'office', 'tcp', 22),
+]
+
 # The original twelve firewall and WireGuard acceptance cases are preserved.
 CASES = [('T01','outside','web',8080,True), ('T02','outside','office',8080,False),
          ('T03','outside','web',9090,False), ('T04','office','web',8080,True),
@@ -58,7 +72,8 @@ def plan(mssv):
             'gateways': {z: f'{prefix}.{i}.254' for z, i in ZONES.items() if z != 'vpn'},
             'hosts': {h: f'{prefix}.{ZONES[z]}.{i}' for h, (z, i) in HOSTS.items()},
             'vpn_server': f'{prefix}.4.1', 'vpn_client': f'{prefix}.4.2',
-            'vpn_port': 51820, 'rules': [list(r) for r in RULES]}
+            'vpn_port': 51820, 'rules': [list(r) for r in RULES],
+            'service_rules': [list(r) for r in SERVICE_RULES]}
 
 
 def nft_template(p):
@@ -78,7 +93,7 @@ def nft_template(p):
              '  counter name input_drop drop', ' }',
              ' chain inspect {',
              '  type filter hook forward priority -100; policy accept;',
-             '  meta nfproto ipv4 meta l4proto tcp counter name inspect_packets queue num 1',
+             '  meta nfproto ipv4 meta l4proto { tcp, udp } counter name inspect_packets queue num 1',
              ' }',
              ' chain forward {', '  type filter hook forward priority 0; policy drop;',
              '  ct state invalid counter drop']
@@ -90,6 +105,9 @@ def nft_template(p):
     for a, b, h, port in p['rules']:
         src = p['vpn_client'] + '/32' if a == 'vpn' else p['subnets'][a]
         lines.append(f'  iifname "@{a}@" oifname "@{b}@" ip saddr {src} ip daddr {p["hosts"][h]} tcp dport {port} ct state new counter accept')
+    for a, b, h, proto, port in SERVICE_RULES:
+        src = p['vpn_client'] + '/32' if a == 'vpn' else p['subnets'][a]
+        lines.append(f'  iifname "@{a}@" oifname "@{b}@" ip saddr {src} ip daddr {p["hosts"][h]} {proto} dport {port} ct state new counter accept')
     lines += ['  counter name forward_drop drop', ' }', '}']
     return '\n'.join(lines) + '\n'
 
@@ -135,12 +153,21 @@ def compose(p):
     s['firewall'] = f
     for h, (z, _) in HOSTS.items():
         v = base(h)
-        v.update(cap_add=['NET_ADMIN', 'NET_RAW'])
+        extra = ['NET_BIND_SERVICE'] if h in ('web', 'office') else []
+        # OpenSSH's pre-auth privilege separation uses setuid/gid + chroot.
+        if h == 'office':
+            extra += ['SETUID', 'SETGID', 'SYS_CHROOT']
+        v.update(cap_add=['NET_ADMIN', 'NET_RAW'] + extra)
         if h == 'remote':
             v['volumes'] += ['client_keys:/keys:ro']
             v['healthcheck'] = health('test -f /tmp/ready && wg show wg0 >/dev/null')
         else:
-            v['healthcheck'] = health('test -f /tmp/ready && curl --noproxy "*" -fsS --max-time 2 http://127.0.0.1:8080/ >/dev/null && curl --noproxy "*" -fsS --max-time 2 http://127.0.0.1:9090/ >/dev/null')
+            readiness = ('test -f /tmp/ready && curl --noproxy "*" -fsS --max-time 2 http://127.0.0.1:8080/ >/dev/null && curl --noproxy "*" -fsS --max-time 2 http://127.0.0.1:9090/ >/dev/null')
+            if h == 'web':
+                readiness += (' && curl --noproxy "*" -fsS --max-time 2 http://127.0.0.1:80/ >/dev/null && curl -k --noproxy "*" -fsS --max-time 2 https://127.0.0.1:443/ >/dev/null && dig @' + p['hosts']['web'] + ' web.lab.test +short +time=2 +tries=1 | grep -qx ' + p['hosts']['web'])
+            if h == 'office':
+                readiness += ' && nc -z -w 2 127.0.0.1 22'
+            v['healthcheck'] = health(readiness)
         s[h] = v
     k = base('keygen')
     k.update(network_mode='none', profiles=['tools'])
@@ -187,7 +214,7 @@ def render_dot(p):
         ' node [shape=box, style="rounded,filled", fillcolor="#edf5fb", fontname="Arial", color="#35637c"];\n'
         f' subgraph cluster_ext {{label="EXTERNAL {z["external"]}"; outside [label="Outside\\n{h["outside"]}"]; remote [label="Remote + WG Client\\n{h["remote"]} / {p["vpn_client"]}"];}}\n'
         f' firewall [label="Firewall: nftables + WireGuard + Suricata NFQUEUE\\nEXTERNAL {g["external"]}\\nDMZ {g["dmz"]}\\nINTERNAL {g["internal"]}\\nVPN {p["vpn_server"]}", fillcolor="#fff2e4", color="#cf7d20"];\n'
-        f' web [label="DMZ web 8080 / 9090\\n{h["web"]}", fillcolor="#e6f8ec"];\n'
+        f' web [label="DMZ web 80 HTTP / 443 HTTPS / DNS 53 / 8080 / 9090\\n{h["web"]}", fillcolor="#e6f8ec"];\n'
         f' office [label="Office INTERNAL\\n{h["office"]}", fillcolor="#e6f8ec"];\n'
         ' siem [label="Filebeat -> Elasticsearch -> Kibana\\nLog EVE + 127.0.0.1:5601", fillcolor="#eeeafe", color="#7352ad"];\n'
         ' outside -> firewall [label="TCP via bridge external"];\n'
@@ -353,8 +380,10 @@ def run_tests(p, suite):
     results = []
     if suite in ('base', 'all'):
         base_tests(p, results)
+        common_tests.service_tests(p, results)
     if suite in ('attacks', 'all'):
         attack_tests(p, results, mode)
+        common_tests.signature_tests(p, results, mode)
     evidence = {}
     for name, service, command in [
         ('firewall', 'firewall', ['nft', 'list', 'table', 'inet', 'lab']),
@@ -369,7 +398,11 @@ def run_tests(p, suite):
               'pass_count': sum(x['pass'] for x in results),
               'total': len(results), 'results': results,
               'evidence': evidence}
-    (out / 'integrated_live.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
+    serialized = json.dumps(report, indent=2, ensure_ascii=False) + '\n'
+    (out / 'integrated_live.json').write_text(serialized, encoding='utf-8')
+    if suite == 'all':
+        # Mode-specific evidence is NEVER overwritten by switching IDS/IPS.
+        (out / f'integrated_live_{mode}_expanded.json').write_text(serialized, encoding='utf-8')
     print(f"INTEGRATED TOTAL: {report['pass_count']}/{report['total']} PASS", flush=True)
     return all(x['pass'] for x in results)
 

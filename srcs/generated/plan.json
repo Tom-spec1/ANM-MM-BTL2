@@ -45,5 +45,70 @@
       "office",
       8080
     ]
+  ],
+  "service_rules": [
+    [
+      "external",
+      "dmz",
+      "web",
+      "tcp",
+      80
+    ],
+    [
+      "external",
+      "dmz",
+      "web",
+      "tcp",
+      443
+    ],
+    [
+      "external",
+      "dmz",
+      "web",
+      "udp",
+      53
+    ],
+    [
+      "external",
+      "dmz",
+      "web",
+      "tcp",
+      53
+    ],
+    [
+      "internal",
+      "dmz",
+      "web",
+      "tcp",
+      80
+    ],
+    [
+      "internal",
+      "dmz",
+      "web",
+      "tcp",
+      443
+    ],
+    [
+      "internal",
+      "dmz",
+      "web",
+      "udp",
+      53
+    ],
+    [
+      "internal",
+      "dmz",
+      "web",
+      "tcp",
+      53
+    ],
+    [
+      "vpn",
+      "internal",
+      "office",
+      "tcp",
+      22
+    ]
   ]
 }

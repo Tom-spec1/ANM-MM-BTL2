@@ -142,3 +142,36 @@ sudo docker compose -f generated/compose.json exec -T remote ip route get 10.20.
 ## 8. Báo cáo tích hợp
 
 Chạy `python3 build_docs.py` tại thư mục gốc nếu đã cài `python-docx`. Script tạo `Bao_cao_BTL2_Tich_hop_DRAFT.docx` và `README.docx`; thông tin live chỉ được đánh dấu đạt khi có `srcs/evidence/integrated_live.json` đầy đủ 24/24 ca. Trước khi nộp cần điền ảnh chụp kiểm thử thật, gắn kết quả SIEM, kiểm tra lại các câu lệnh trên máy nhóm và duyệt lại toàn bộ báo cáo. `README.doc` (Word 97) có thể được tạo bằng LibreOffice từ `README.docx` để đúng cấu trúc đề bài.
+
+## 9. MỞ RỘNG CỔNG PHỔ BIẾN VÀ NGHIỆM THU SIEM (CHƯA PASS LIVE BẢN MỚI)
+
+Bản mở rộng thêm dịch vụ thật trên các container của cùng mạng lab, không mở cổng công khai:
+
+| Dịch vụ | Container và cổng | Phân quyền |
+|---|---|---|
+| DNS nội bộ UDP/TCP | DMZ Web 10.20.1.10:53 | External và Internal được hỏi web.lab.test; không có resolver Internet |
+| HTTP | DMZ Web 10.20.1.10:80 | External/Internal truy cập và IPS kiểm tra URI |
+| HTTPS tự ký | DMZ Web 10.20.1.10:443 | External/Internal truy cập; Suricata nhìn SNI, không giải mã HTTPS |
+| SSH thật, không mật khẩu | Office 10.20.2.10:22 | Remote qua WireGuard được kết nối; Outside và DMZ bị DROP |
+| HTTP cũ | 8080 và 9090 | Ma trận 2.1 giữ nguyên |
+
+Chữ ký Suricata bổ sung SID 1000011–1000014: DNS giả lập có tên gợi ý truyền dữ liệu bất thường, yêu cầu truy cập file .env, tên TLS SNI beacon.lab.test và HTTP TRACE. Tất cả tên .lab.test nằm trong mô phỏng; không có kết nối Internet thật. Có test âm/dương tương ứng. Không tuyên bố phát hiện mọi hình thức tấn công.
+
+**Nghiệm thu:** Bằng chứng 24/24 cũ là cho phiên bản chưa mở rộng. Bản mới phải đạt **44/44 test live ở cả IDS và IPS**, rồi mới kiểm chứng Filebeat/Elasticsearch/Kibana. Không lấy kết quả của phiên bản cũ để báo cáo bản mới.
+
+Chạy theo thứ tự trên Ubuntu, sau khi Docker Engine đã bật:
+
+~~~bash
+cd ~/BTL2_UNIFIED/srcs
+python3 -m unittest -v test_static
+sudo python3 lab.py start --mode ids
+sudo python3 lab.py test --suite all
+sudo python3 lab.py start --mode ips --siem
+sudo python3 lab.py test --suite all
+sudo python3 siem/setup_dashboard.py
+sudo python3 siem/verify_siem.py
+~~~
+
+Bằng chứng tách riêng: srcs/evidence/integrated_live_ids_expanded.json, integrated_live_ips_expanded.json và siem_live.json. **SIEM chỉ PASS khi** Filebeat đang chạy, Elasticsearch có alert thật với SID cũ và SID mới, có allowed/blocked và dashboard Kibana có panel. Nếu bất kỳ lệnh nào báo lỗi thì chưa viết báo cáo cuối; dùng log và sửa nguyên nhân gốc.
+
+Không dùng lab.py reset khi còn cần dữ liệu EVE/Elasticsearch; reset xóa volume. Web là endpoint học tập, chưa phải DVWA gốc. SSH chỉ kiểm chứng quyền kết nối đến cổng 22, không chứng minh đăng nhập thành công.

@@ -42,7 +42,7 @@ class UnifiedTests(unittest.TestCase):
         s = lab.nft_template(self.p)
         self.assertEqual(s.count('policy drop;'), 2)
         self.assertIn('ct state established,related counter accept', s)
-        self.assertEqual(s.count('ct state new counter accept'), 4)
+        self.assertEqual(s.count('ct state new counter accept'), 4 + len(lab.SERVICE_RULES))
         self.assertIn('iifname "@vpn@" ip saddr != 10.20.4.2/32', s)
         self.assertIn('counter name forward_drop drop', s)
         self.assertNotIn('accept all', s)
@@ -60,8 +60,8 @@ class UnifiedTests(unittest.TestCase):
         s = lab.nft_template(self.p)
         self.assertIn('udp dport 51820 counter accept', s)
         inspect = s.split('chain inspect {')[1].split('chain forward {')[0]
-        self.assertIn('meta l4proto tcp', inspect)
-        self.assertNotIn('udp', inspect)
+        self.assertIn('meta l4proto { tcp, udp }', inspect)
+        self.assertNotIn('51820', inspect)  # VPN UDP endpoint goes through INPUT, not FORWARD
 
     def test_compose_isolated_core(self):
         services = lab.compose(self.p)['services']
@@ -138,17 +138,17 @@ class UnifiedTests(unittest.TestCase):
     def test_extended_signatures_and_unique_ids(self):
         rules = lab.render_rules(self.p)
         sids = re.findall(r'\bsid:(\d+);', rules)
-        self.assertEqual(len(sids), 10)
+        self.assertEqual(len(sids), 14)
         self.assertEqual(len(sids), len(set(sids)))
-        for sid in range(1000007,1000011):
+        for sid in range(1000007,1000015):
             self.assertIn(str(sid), sids)
 
     def test_ips_ids_actions(self):
         ips = lab.render_rules(self.p, 'ips')
         ids = lab.render_rules(self.p, 'ids')
-        self.assertEqual(len([r for r in ips.splitlines() if r.startswith('drop ')]), 6)
+        self.assertEqual(len([r for r in ips.splitlines() if r.startswith('drop ')]), 8)
         self.assertEqual(len([r for r in ids.splitlines() if r.startswith('drop ')]), 0)
-        self.assertEqual(len([r for r in ids.splitlines() if r.startswith('alert ')]), 10)
+        self.assertEqual(len([r for r in ids.splitlines() if r.startswith('alert ')]), 14)
 
     def test_no_hardcoded_2_2_vmnet(self):
         for text in (lab.render_rules(self.p), lab.render_suricata(self.p), lab.nft_template(self.p)):
@@ -163,6 +163,59 @@ class UnifiedTests(unittest.TestCase):
         self.assertEqual({x[1] for x in lab.HTTP_CASES}, set(range(1000003,1000011)))
         for t in lab.HTTP_CASES:
             self.assertTrue(t[2].startswith('/'))
+
+    def test_common_protocol_permissions_and_real_endpoints(self):
+        import common_tests
+        for name in ('web', 'office'):
+            self.assertIn('NET_BIND_SERVICE',
+                          lab.compose(self.p)['services'][name]['cap_add'])
+        for name in ('outside', 'remote'):
+            self.assertNotIn('NET_BIND_SERVICE',
+                             lab.compose(self.p)['services'][name]['cap_add'])
+        for cap in ('SETUID','SETGID','SYS_CHROOT'):
+            self.assertIn(cap,lab.compose(self.p)['services']['office']['cap_add'])
+            self.assertNotIn(cap,lab.compose(self.p)['services']['web']['cap_add'])
+        ports = {(a, b, h, proto, port)
+                 for a,b,h,proto,port in lab.SERVICE_RULES}
+        self.assertEqual(len(ports), 9)
+        self.assertIn(('external','dmz','web','udp',53), ports)
+        self.assertIn(('external','dmz','web','tcp',53), ports)
+        self.assertIn(('external','dmz','web','tcp',443), ports)
+        self.assertIn(('vpn','internal','office','tcp',22), ports)
+        self.assertEqual(len(common_tests.SERVICE_CASES), 13)
+        for tid,src,dst,kind,port,allowed in common_tests.SERVICE_CASES:
+            zone = 'vpn' if src == 'remote' and dst == 'office' else lab.HOSTS[src][0]
+            target = lab.HOSTS[dst][0]
+            proto = 'udp' if kind == 'dns-udp' else 'tcp'
+            self.assertEqual(allowed, (zone,target,dst,proto,port) in ports, tid)
+        services = (lab.ROOT / 'common_services.py').read_text()
+        dockerfile = (lab.ROOT / 'Dockerfile').read_text()
+        for needed in ('dnsmasq', 'openssl', '/usr/sbin/sshd'):
+            self.assertIn(needed, services)
+        for needed in ('bind9-dnsutils', 'netcat-openbsd',
+                       'openssh-server', 'openssl', 'dnsmasq'):
+            self.assertIn(needed, dockerfile)
+
+    def test_suricata_detects_common_protocol_extensions(self):
+        signatures = lab.render_rules(self.p)
+        checks = {1000011:'dns.query;', 1000012:'/.env',
+                  1000013:'tls.sni;', 1000014:'http.method;'}
+        for sid, content in checks.items():
+            line = next(v for v in signatures.splitlines()
+                        if f'sid:{sid};' in v)
+            self.assertIn(content, line)
+        cfg = lab.render_suricata(self.p)
+        self.assertIn('HTTP_PORTS: "[80,8080]"', cfg)
+        self.assertIn('dp: "[80,8080]"', cfg)
+        inspect = lab.nft_template(self.p).split('chain inspect {')[1].split('chain forward {')[0]
+        self.assertIn('tcp, udp', inspect)
+        import common_tests
+        self.assertEqual(len([x for x in common_tests.SERVICE_CASES if x[5]]), 11)
+
+    def test_preexisting_case_coverage_unchanged(self):
+        self.assertEqual(len(lab.CASES), 11)
+        self.assertEqual(len(lab.HTTP_CASES), 8)
+        self.assertEqual(len(lab.RULES), 4)
 
     def test_generator_outputs_match(self):
         p = lab.plan(json.loads(lab.CFG.read_text())['leader_mssv'])

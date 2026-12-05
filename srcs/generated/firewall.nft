@@ -12,7 +12,7 @@ table inet lab {
  }
  chain inspect {
   type filter hook forward priority -100; policy accept;
-  meta nfproto ipv4 meta l4proto tcp counter name inspect_packets queue num 1
+  meta nfproto ipv4 meta l4proto { tcp, udp } counter name inspect_packets queue num 1
  }
  chain forward {
   type filter hook forward priority 0; policy drop;
@@ -27,6 +27,15 @@ table inet lab {
   iifname "@internal@" oifname "@dmz@" ip saddr 10.20.2.0/24 ip daddr 10.20.1.10 tcp dport 8080 ct state new counter accept
   iifname "@internal@" oifname "@external@" ip saddr 10.20.2.0/24 ip daddr 10.20.3.10 tcp dport 8080 ct state new counter accept
   iifname "@vpn@" oifname "@internal@" ip saddr 10.20.4.2/32 ip daddr 10.20.2.10 tcp dport 8080 ct state new counter accept
+  iifname "@external@" oifname "@dmz@" ip saddr 10.20.3.0/24 ip daddr 10.20.1.10 tcp dport 80 ct state new counter accept
+  iifname "@external@" oifname "@dmz@" ip saddr 10.20.3.0/24 ip daddr 10.20.1.10 tcp dport 443 ct state new counter accept
+  iifname "@external@" oifname "@dmz@" ip saddr 10.20.3.0/24 ip daddr 10.20.1.10 udp dport 53 ct state new counter accept
+  iifname "@external@" oifname "@dmz@" ip saddr 10.20.3.0/24 ip daddr 10.20.1.10 tcp dport 53 ct state new counter accept
+  iifname "@internal@" oifname "@dmz@" ip saddr 10.20.2.0/24 ip daddr 10.20.1.10 tcp dport 80 ct state new counter accept
+  iifname "@internal@" oifname "@dmz@" ip saddr 10.20.2.0/24 ip daddr 10.20.1.10 tcp dport 443 ct state new counter accept
+  iifname "@internal@" oifname "@dmz@" ip saddr 10.20.2.0/24 ip daddr 10.20.1.10 udp dport 53 ct state new counter accept
+  iifname "@internal@" oifname "@dmz@" ip saddr 10.20.2.0/24 ip daddr 10.20.1.10 tcp dport 53 ct state new counter accept
+  iifname "@vpn@" oifname "@internal@" ip saddr 10.20.4.2/32 ip daddr 10.20.2.10 tcp dport 22 ct state new counter accept
   counter name forward_drop drop
  }
 }

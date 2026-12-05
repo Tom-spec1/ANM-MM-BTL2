@@ -6,7 +6,7 @@ vars:
     HOME_NET: "[10.20.1.0/24,10.20.2.0/24,10.20.4.0/24]"
     EXTERNAL_NET: "!$HOME_NET"
   port-groups:
-    HTTP_PORTS: "8080"
+    HTTP_PORTS: "[80,8080]"
 
 default-log-dir: /var/log/suricata
 rule-files:
@@ -40,4 +40,4 @@ app-layer:
     http:
       enabled: yes
       detection-ports:
-        dp: "8080"
+        dp: "[80,8080]"

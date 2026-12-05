@@ -3,7 +3,7 @@ digraph unified {
  node [shape=box, style="rounded,filled", fillcolor="#edf5fb", fontname="Arial", color="#35637c"];
  subgraph cluster_ext {label="EXTERNAL 10.20.3.0/24"; outside [label="Outside\n10.20.3.10"]; remote [label="Remote + WG Client\n10.20.3.20 / 10.20.4.2"];}
  firewall [label="Firewall: nftables + WireGuard + Suricata NFQUEUE\nEXTERNAL 10.20.3.254\nDMZ 10.20.1.254\nINTERNAL 10.20.2.254\nVPN 10.20.4.1", fillcolor="#fff2e4", color="#cf7d20"];
- web [label="DMZ web 8080 / 9090\n10.20.1.10", fillcolor="#e6f8ec"];
+ web [label="DMZ web 80 HTTP / 443 HTTPS / DNS 53 / 8080 / 9090\n10.20.1.10", fillcolor="#e6f8ec"];
  office [label="Office INTERNAL\n10.20.2.10", fillcolor="#e6f8ec"];
  siem [label="Filebeat -> Elasticsearch -> Kibana\nLog EVE + 127.0.0.1:5601", fillcolor="#eeeafe", color="#7352ad"];
  outside -> firewall [label="TCP via bridge external"];
