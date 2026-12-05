@@ -8,6 +8,6 @@ drop http any any -> $HOME_NET 8080 (msg:"BTL - Malware C2 user-agent"; flow:est
 drop tcp any any -> $HOME_NET any (msg:"BTL - leader student ID hex payload"; content:"|32 34 33 33 32 32 30|"; classtype:policy-violation; sid:1000006; rev:2;)
 # More general signatures; narrow patterns to limit false positives.
 drop http any any -> $HOME_NET 8080 (msg:"BTL - directory traversal in HTTP URI"; flow:established,to_server; http.uri.raw; pcre:"/(\.\.\/|%2e%2e%2f|%252e%252e%252f)/i"; classtype:web-application-attack; sid:1000007; rev:1;)
-drop http any any -> $HOME_NET 8080 (msg:"BTL - command injection in URI"; flow:established,to_server; http.uri; pcre:"/(;|%3b|%26%26|&&)(?:\s|%20|\+)*(?:cat|id|whoami|wget|curl)(?:\s|%20|\+)/i"; classtype:web-application-attack; sid:1000008; rev:1;)
+drop http any any -> $HOME_NET 8080 (msg:"BTL - command injection in URI"; flow:established,to_server; http.uri; pcre:"/(\x3b|%3b|%26%26|&&)(?:\s|%20|\+)*(?:cat|id|whoami|wget|curl)(?:\s|%20|\+)/i"; classtype:web-application-attack; sid:1000008; rev:1;)
 alert http any any -> $HOME_NET 8080 (msg:"BTL - sensitive admin path probe"; flow:established,to_server; http.uri; pcre:"/^\/(?:admin|wp-admin|phpmyadmin)(?:\/|\?|$)/i"; classtype:attempted-recon; sid:1000009; rev:1;)
 alert http any any -> $HOME_NET 8080 (msg:"BTL - suspicious HTTP tooling signature"; flow:established,to_server; http.user_agent; content:"sqlmap"; nocase; classtype:attempted-recon; sid:1000010; rev:1;)

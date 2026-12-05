@@ -94,6 +94,40 @@ class UnifiedTests(unittest.TestCase):
         self.assertIn('suricata_logs:/var/log/suricata', f['volumes'])
         self.assertNotIn('suricata', spec['services'])  # not a separate, bypassing network node
 
+    def test_rule_quoted_fields_have_no_unescaped_semicolons(self):
+        # A raw semicolon in Suricata pcre option broke SID 1000008
+        # and prevented the entire Firewall from starting.
+        for mode in ('ips', 'ids'):
+            for n, line in enumerate(lab.render_rules(self.p, mode).splitlines(), 1):
+                if not line.strip() or line.lstrip().startswith('#'):
+                    continue
+                quoted = False
+                escaped = False
+                for ch in line:
+                    if escaped:
+                        escaped = False
+                        continue
+                    if ch == '\\':
+                        escaped = True
+                        continue
+                    if ch == '"':
+                        quoted = not quoted
+                    if ch == ';' and quoted:
+                        self.fail(f'Unescaped ; in quoted rule (mode={mode}, line={n}): {line}')
+                self.assertFalse(quoted, f'Unterminated quote: {mode}:{n}')
+
+    def test_command_injection_pattern_is_still_reachable(self):
+        import re
+        source = next(line for line in lab.render_rules(self.p).splitlines()
+                      if 'sid:1000008;' in line)
+        expression = re.search(r'pcre:"(/.*?/i)"', source)
+        self.assertIsNotNone(expression)
+        pcre = expression.group(1)
+        self.assertTrue(pcre.startswith('/') and pcre.endswith('/i'))
+        regex = re.compile(pcre[1:-2], re.IGNORECASE)
+        self.assertIsNotNone(regex.search('/execute?cmd=;cat%20/etc/passwd'))
+        self.assertIsNotNone(regex.search('/execute?cmd=%3bcat%20/etc/passwd'))
+
     def test_six_original_signatures_retained(self):
         rules = lab.render_rules(self.p)
         for sid in range(1000001,1000007):
