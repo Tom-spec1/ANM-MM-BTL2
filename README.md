@@ -2,7 +2,7 @@
 
 **Mô hình hợp nhất 2.1 + 2.2** • MSSV nhóm trưởng: `2433220` • DMZ: `10.20.1.0/24`
 
-> **TÌNH TRẠNG NGHIỆM THU:** 19/19 bài kiểm thử Python tĩnh đã PASS trong môi trường dựng mã nguồn. **Chưa chạy Docker live / Suricata -T / NFQUEUE / ELK trên máy Ubuntu WSL2 thực tế.** Không sử dụng kết quả này như bằng chứng đã chạy thành công demo. Kết quả live chỉ hợp lệ sau khi chạy `lab.py test` và kiểm tra `evidence/integrated_live.json` trên máy thật.
+> **TRẠNG THÁI:** Bản hợp nhất gốc đã có 24/24 ca live PASS ở mỗi chế độ IDS và IPS. Bản mở rộng cổng/rule hiện đạt 26/26 bài test tĩnh ở cả hai chế độ, nhưng **CHƯA đạt nghiệm thu live 44/44 hoặc SIEM**. Không dùng bằng chứng bản gốc làm kết quả bản mở rộng; chỉ hoàn thiện báo cáo khi đủ 44/44 cho IDS, 44/44 cho IPS và evidence/siem_live.json xác nhận SIEM.
 
 ## 1. Kiến trúc — một hệ thống thay vì hai lab
 
@@ -94,7 +94,7 @@ sudo python3 lab.py reset
 - **S10:** quét 30 cổng SYN bằng Nmap trong mạng mô phỏng, yêu cầu cảnh báo Port Scan.
 - **S11:** 70 SYN giới hạn tốc độ gửi tới Web, yêu cầu cảnh báo SYN Flood. Đây không phải stress test DDoS.
 
-Tổng **24 ca live kỳ vọng**. `evidence/integrated_live.json` mới được tạo sau khi test thực sự. Trạng thái PASS của test code **không thay thế** PASS của kiểm thử live.
+**24 ca T/S là bộ hồi quy cũ; bản mở rộng thêm 13 ca P và 7 ca Q, tổng 44 ca live.** `evidence/integrated_live.json` mới được tạo sau khi test thực sự. Trạng thái PASS của test code **không thay thế** PASS của kiểm thử live.
 
 Khi kiểm chứng IPS, nhìn đồng thời `curl` thất bại **và** EVE `alert.action=blocked`. Với Firewall thuần, nhìn `curl` timeout **và** `forward_drop` tăng. Nếu chỉ timeout mà không có log/counter phù hợp thì test FAIL.
 
@@ -141,7 +141,7 @@ sudo docker compose -f generated/compose.json exec -T remote ip route get 10.20.
 
 ## 8. Báo cáo tích hợp
 
-Chạy `python3 build_docs.py` tại thư mục gốc nếu đã cài `python-docx`. Script tạo `Bao_cao_BTL2_Tich_hop_DRAFT.docx` và `README.docx`; thông tin live chỉ được đánh dấu đạt khi có `srcs/evidence/integrated_live.json` đầy đủ 24/24 ca. Trước khi nộp cần điền ảnh chụp kiểm thử thật, gắn kết quả SIEM, kiểm tra lại các câu lệnh trên máy nhóm và duyệt lại toàn bộ báo cáo. `README.doc` (Word 97) có thể được tạo bằng LibreOffice từ `README.docx` để đúng cấu trúc đề bài.
+**CHƯA CHẠY TẠO BÁO CÁO CUỐI.** Chỉ sau khi nghiệm thu 44/44 IDS + 44/44 IPS + SIEM, mới chạy `python3 build_docs.py` tại thư mục gốc nếu đã cài `python-docx`. Script tạo `Bao_cao_BTL2_Tich_hop_DRAFT.docx` và `README.docx`; chỉ được dùng báo cáo này sau khi cả hai bằng chứng live 44/44 và bằng chứng SIEM đã được xác minh. Trước khi nộp cần điền ảnh chụp kiểm thử thật, gắn kết quả SIEM, kiểm tra lại các câu lệnh trên máy nhóm và duyệt lại toàn bộ báo cáo. `README.doc` (Word 97) có thể được tạo bằng LibreOffice từ `README.docx` để đúng cấu trúc đề bài.
 
 ## 9. MỞ RỘNG CỔNG PHỔ BIẾN VÀ NGHIỆM THU SIEM (CHƯA PASS LIVE BẢN MỚI)
 
