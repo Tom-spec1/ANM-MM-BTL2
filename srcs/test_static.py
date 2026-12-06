@@ -217,6 +217,16 @@ class UnifiedTests(unittest.TestCase):
         self.assertEqual(len(lab.HTTP_CASES), 8)
         self.assertEqual(len(lab.RULES), 4)
 
+    def test_build_context_contains_new_service_and_rule_validation(self):
+        ignore = (lab.ROOT / '.dockerignore').read_text()
+        dockerfile = (lab.ROOT / 'Dockerfile').read_text()
+        self.assertIn('!common_services.py', ignore)
+        self.assertIn('!generated/', ignore)
+        self.assertIn('!generated/local.rules', ignore)
+        self.assertIn('!generated/suricata.yaml', ignore)
+        self.assertIn('COPY entry.py common_services.py /lab/', dockerfile)
+        self.assertIn('RUN suricata -T -c /tmp/btl2-rulecheck/suricata.yaml', dockerfile)
+
     def test_generator_outputs_match(self):
         p = lab.plan(json.loads(lab.CFG.read_text())['leader_mssv'])
         self.assertEqual(json.loads((lab.GEN/'plan.json').read_text()), p)

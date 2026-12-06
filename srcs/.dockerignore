@@ -1,3 +1,7 @@
 *
 !Dockerfile
 !entry.py
+!common_services.py
+!generated/
+!generated/local.rules
+!generated/suricata.yaml

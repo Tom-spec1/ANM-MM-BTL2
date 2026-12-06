@@ -10,4 +10,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN suricata -V >/dev/null
 WORKDIR /lab
 COPY entry.py common_services.py /lab/
+# Compile the exact mode-specific Suricata config/rules as part of Docker build.
+# This catches malformed signatures before bringing up six containers.
+COPY generated/suricata.yaml generated/local.rules /tmp/btl2-rulecheck/
+RUN suricata -T -c /tmp/btl2-rulecheck/suricata.yaml -S /tmp/btl2-rulecheck/local.rules -l /var/log/suricata
 ENTRYPOINT ["python3", "/lab/entry.py"]
