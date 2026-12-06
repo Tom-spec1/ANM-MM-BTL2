@@ -84,4 +84,4 @@ Chứng cứ sau sửa nằm tại `srcs/evidence/live_verified_v2_20261206/`:
 
 Web là endpoint phục vụ thực nghiệm, không phải DVWA đầy đủ. Bộ chữ ký chỉ phát hiện các mẫu định nghĩa trong bài lab, không đại diện cho giải pháp bảo mật dùng trong môi trường sản xuất.
 
-Mã nguồn tham khảo: [mạng, tường lửa và VPN](https://github.com/Tom-spec1/ANM-MM-BTL2.1); [Suricata và giám sát ELK](https://github.com/thuongng22/ANM-MM-BTL2.2).
+Tài liệu mã nguồn tham khảo: [Suricata và giám sát ELK](https://github.com/thuongng22/ANM-MM-BTL2.2).
