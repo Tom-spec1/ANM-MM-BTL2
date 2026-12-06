@@ -182,3 +182,5 @@ sudo python3 siem/verify_siem.py
 Bằng chứng tách riêng: srcs/evidence/integrated_live_ids_expanded.json, integrated_live_ips_expanded.json và siem_live.json. **SIEM chỉ PASS khi** Filebeat đang chạy, Elasticsearch có alert thật với SID cũ và SID mới, có allowed/blocked và dashboard Kibana có panel. Nếu bất kỳ lệnh nào báo lỗi thì chưa viết báo cáo cuối; dùng log và sửa nguyên nhân gốc.
 
 Không dùng lab.py reset khi còn cần dữ liệu EVE/Elasticsearch; reset xóa volume. Web là endpoint học tập, chưa phải DVWA gốc. SSH chỉ kiểm chứng quyền kết nối đến cổng 22, không chứng minh đăng nhập thành công.
+
+**Xem Kibana trên Windows/WSL khi Docker localhost không được chuyển tiếp:** giữ thêm một terminal Ubuntu chạy `sudo python3 siem/loopback_proxy.py` trong thư mục `srcs`, sau đó mở `http://localhost:5601/app/dashboards#/view/btl2-unified`. Proxy chỉ bind 127.0.0.1 trên WSL. Ngày 06/12/2026, Windows curl.exe -I tới localhost:5601/api/status đã trả HTTP/1.1 200 OK sau khi bật proxy. Nhấn Ctrl+C để dừng proxy khi kết thúc demo.
