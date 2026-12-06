@@ -1,0 +1,22 @@
+{
+  "checked_at": "2026-12-06T02:17:16.313305+00:00",
+  "read_only": true,
+  "live_deploy_generation": "prior accepted Docker stack",
+  "checks": {
+    "kibana_api_healthy": true,
+    "dashboard_panels_present": true,
+    "viz_unified-alert-signature": true,
+    "viz_unified-alert-action": true,
+    "es_all_14_sids": true,
+    "es_allowed_and_blocked": true,
+    "suricata_process_running": true,
+    "filebeat_process_running": true
+  },
+  "es_alerts": 175,
+  "es_actions": {
+    "allowed": 155,
+    "blocked": 20
+  },
+  "es_signature_count": 14,
+  "read_only_status": "PASS"
+}

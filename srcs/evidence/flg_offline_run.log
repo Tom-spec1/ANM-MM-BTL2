@@ -1,0 +1,9 @@
+EXTENDED BTL2 acceptance started at 2026-12-06T02:16:31.160220+00:00
+ACCEPTANCE_RUN_ID=7d9fd19a9e45419db41c80d96461f1c6
+
+ACCEPTANCE INCOMPLETE: failed at IDS 44-case live tests. Diagnostics saved in /tmp/tmpfa12alub/acceptance.log.
+
+----------------------------------------------------------------------
+Ran 60 tests in 0.161s
+
+OK
