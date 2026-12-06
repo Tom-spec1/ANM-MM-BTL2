@@ -1,6 +1,6 @@
-# Bài tập lớn 2 — Firewall, VPN, IDS/IPS và SIEM
+# BÀI TẬP LỚN 2 – XÂY DỰNG HỆ THỐNG BẢO MẬT MẠNG
 
-Bài tập lớn 2 xây dựng mô hình bảo mật mạng nhiều lớp trên Docker Linux, gồm phân vùng mạng, tường lửa nftables, VPN WireGuard, phát hiện và ngăn chặn bằng Suricata, cùng hệ thống giám sát Filebeat – Elasticsearch – Kibana. Các thành phần hoạt động trên một topology Docker riêng và được kiểm thử theo các luồng truy cập thực tế.
+Dự án Bài tập lớn 2 môn An toàn mạng triển khai một hệ thống bảo mật mạng nhiều lớp trên Docker Linux. Hệ thống bao gồm phân vùng mạng External/DMZ/Internal, tường lửa stateful nftables, VPN WireGuard, phát hiện và ngăn chặn bằng Suricata IDS/IPS, cùng giám sát tập trung qua Filebeat, Elasticsearch và Kibana. Kiến trúc, mã nguồn, bộ kiểm thử, chứng cứ thực nghiệm và báo cáo được trình bày như một dự án thống nhất.
 
 ## Kiến trúc
 
