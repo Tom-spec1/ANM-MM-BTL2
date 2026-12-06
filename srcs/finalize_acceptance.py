@@ -24,6 +24,7 @@ def main():
     required|={f'Q{i:02d}' for i in range(1,8)}
     reports={}
     hashes={}
+    run_ids=set()
     for mode in ('ids','ips'):
         fn=f'integrated_live_{mode}_expanded.json'
         x,h=validated(fn)
@@ -33,12 +34,20 @@ def main():
                 or len(rows)!=44 or {a.get('id') for a in rows}!=required
                 or not all(a.get('pass') is True for a in rows)):
             raise RuntimeError('Failed acceptance: '+mode)
+        import lab
+        if not x.get('run_id') or x.get('source_sha256') != lab.source_digest():
+            raise RuntimeError('FLG source/session provenance missing: '+mode)
+        run_ids.add(x['run_id'])
         hashes[fn]=h
         reports[mode]={'pass':44,'total':44}
+    if len(run_ids)!=1:raise RuntimeError('IDS/IPS run ID mismatch')
     s,h=validated('siem_live.json')
     hashes['siem_live.json']=h
     required_sids={str(i) for i in range(1000001,1000015)}
-    if not (s.get('siem_verified') is True and
+    if not (s.get('run_id') and
+            s.get('run_id') == next(iter(run_ids)) and
+            s.get('kibana_visualization_fields_verified') is True and
+            s.get('siem_verified') is True and
             s.get('filebeat_running') is True and
             s.get('kibana_visualization_fields_verified') is True and
             s.get('es_alert_count',0)>0 and

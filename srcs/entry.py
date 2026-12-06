@@ -6,6 +6,7 @@ modifies the Windows or WSL host firewall; no lab container has host networking.
 import html
 import http.server
 import json
+import hashlib
 import os
 import pathlib
 import signal
@@ -116,6 +117,10 @@ def firewall():
     cfg = '/lab/suricata.yaml'
     rules = '/lab/local.rules'
     run('suricata', '-T', '-c', cfg, '-S', rules, '-l', str(logs))
+    # Pin loaded-rule identity; changing the host bind file later cannot
+    # make a prior Suricata process silently become IDS instead of IPS.
+    pathlib.Path('/tmp/rules_loaded_sha256').write_text(
+        hashlib.sha256(pathlib.Path(rules).read_bytes()).hexdigest()+'\n')
     version = run('suricata', '-V')
     print('Using ' + version, flush=True)
     # No host-level DOCKER-USER/iptables modifications. Suricata is a child of

@@ -91,7 +91,7 @@ def _match_signature(sid, before):
     import lab
     matched = []
     for _ in range(18):
-        matched = [v for v in lab.eve_alerts()[before:]
+        matched = [v for v in lab.eve_alerts_since(before)
                    if int(v.get('alert', {}).get('signature_id', -1)) == sid]
         if matched:
             break
@@ -126,7 +126,7 @@ def signature_tests(p, results, mode):
          lambda: _curl('outside', f'http://{ip}:80/hello', method='TRACE')),
     ]
     for ident, sid, blockable, send in cases:
-        before = len(lab.eve_alerts())
+        before = lab.eve_cursor()
         got = send()
         matches = _match_signature(sid, before)
         should_block = mode == 'ips' and blockable

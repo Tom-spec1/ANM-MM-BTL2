@@ -10,6 +10,7 @@ import datetime
 import os
 import subprocess
 import sys
+import uuid
 
 ROOT = Path(__file__).resolve().parent
 LOG = ROOT / 'evidence' / 'acceptance_run.log'
@@ -47,8 +48,10 @@ def main():
     if os.geteuid() != 0:
         raise RuntimeError('Run in Ubuntu using: sudo python3 run_full_acceptance.py')
     LOG.parent.mkdir(exist_ok=True)
+    os.environ['BTL2_ACCEPTANCE_RUN_ID'] = uuid.uuid4().hex
     with LOG.open('w',encoding='utf-8',buffering=1) as log:
         header = 'EXTENDED BTL2 acceptance started at ' + datetime.datetime.now(datetime.timezone.utc).isoformat() + '\n'
+        header += 'ACCEPTANCE_RUN_ID='+os.environ['BTL2_ACCEPTANCE_RUN_ID']+'\n'
         print(header, flush=True)
         log.write(header)
         for title, command in STEPS:

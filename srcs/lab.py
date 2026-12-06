@@ -6,6 +6,9 @@ facing port is configured. See README.md for the acceptance contract.
 """
 import argparse
 import collections
+import datetime
+import hashlib
+import os
 import ipaddress
 import json
 import pathlib
@@ -76,6 +79,14 @@ def plan(mssv):
             'service_rules': [list(r) for r in SERVICE_RULES]}
 
 
+def siem_memory_available_kib():
+    contents = pathlib.Path('/proc/meminfo').read_text()
+    match = re.search(r'^MemAvailable:\s+(\d+)\s+kB$',contents,re.MULTILINE)
+    if not match:
+        raise RuntimeError('Cannot determine WSL available RAM for SIEM')
+    return int(match.group(1))
+
+
 def nft_template(p):
     """Queue all *forwarded* TCP at priority -100 for IDS/IPS before filtering.
 
@@ -105,7 +116,7 @@ def nft_template(p):
     for a, b, h, port in p['rules']:
         src = p['vpn_client'] + '/32' if a == 'vpn' else p['subnets'][a]
         lines.append(f'  iifname "@{a}@" oifname "@{b}@" ip saddr {src} ip daddr {p["hosts"][h]} tcp dport {port} ct state new counter accept')
-    for a, b, h, proto, port in SERVICE_RULES:
+    for a, b, h, proto, port in p['service_rules']:
         src = p['vpn_client'] + '/32' if a == 'vpn' else p['subnets'][a]
         lines.append(f'  iifname "@{a}@" oifname "@{b}@" ip saddr {src} ip daddr {p["hosts"][h]} {proto} dport {port} ct state new counter accept')
     lines += ['  counter name forward_drop drop', ' }', '}']
@@ -263,9 +274,37 @@ def curl_from(src, target, path='/', port=8080, user_agent=None, data=None):
     return dc('exec', '-T', src, *cmd, check=False, capture=True)
 
 
-def eve_alerts():
-    r = dc('exec', '-T', 'firewall', 'tail', '-n', '2000',
-           '/var/log/suricata/eve.json', capture=True, check=False)
+EVE_PATH = '/var/log/suricata/eve.json'
+
+
+def eve_cursor():
+    # A byte cursor is absolute, whereas len(tail -n 2000) is a sliding
+    # window and stops advancing once the EVE log contains >2000 entries.
+    r = dc('exec','-T','firewall','stat','-c','%i:%s',EVE_PATH,
+           capture=True,check=False)
+    if r.returncode:
+        return {'inode': None, 'bytes': 0}
+    inode, size = r.stdout.strip().split(':', 1)
+    return {'inode': inode, 'bytes': int(size)}
+
+
+def eve_alerts_since(bookmark):
+    current = eve_cursor()
+    if current['inode'] == bookmark['inode'] and current['bytes'] >= bookmark['bytes']:
+        start = bookmark['bytes']
+    else:
+        # Handle rotation/truncation rather than silently skipping new data.
+        start = 0
+    remaining = current['bytes'] - start
+    if remaining <= 0:
+        return []
+    if remaining > 8 * 1024 * 1024:
+        raise RuntimeError('EVE alert window exceeds 8 MiB: narrow test scope')
+    # GNU tail -c +N uses a 1-based byte offset, unlike a line count.
+    r = dc('exec','-T','firewall','tail','-c',f'+{start+1}',EVE_PATH,
+           capture=True,check=False)
+    if r.returncode:
+        raise RuntimeError('Cannot read new Suricata EVE data')
     results = []
     for line in r.stdout.splitlines():
         try:
@@ -275,6 +314,50 @@ def eve_alerts():
         if data.get('event_type') == 'alert':
             results.append(data)
     return results
+
+
+def eve_alerts():
+    # Historical/debug view only. Test freshness MUST use eve_cursor().
+    r = dc('exec','-T','firewall','tail','-n','2000',EVE_PATH,
+           capture=True,check=False)
+    results = []
+    for line in r.stdout.splitlines():
+        try:
+            data = json.loads(line)
+        except ValueError:
+            continue
+        if data.get('event_type') == 'alert':
+            results.append(data)
+    return results
+
+
+def source_digest():
+    # Bind every 44-case acceptance record to the exact tester, topology,
+    # service and SIEM code revision, not just the generated rule file.
+    names = ('lab.py','entry.py','topology.py','common_services.py',
+             'common_tests.py','test_static.py','siem/setup_dashboard.py',
+             'siem/verify_siem.py','ids/suricata.yaml.tpl',
+             'ids/local.rules.tpl','config.json')
+    h = hashlib.sha256()
+    for name in names:
+        h.update(name.encode()+b'\x00')
+        h.update((ROOT/name).read_bytes())
+        h.update(b'\x00')
+    return h.hexdigest()
+
+
+def rule_digest():
+    return hashlib.sha256((GEN/'local.rules').read_bytes()).hexdigest()
+
+
+def assert_running_rules_match_generated():
+    # Suricata loaded its rules at startup. A later 'generate --mode ids'
+    # changes the bind-mounted file, but does NOT reload the running engine.
+    r = dc('exec','-T','firewall','cat','/tmp/rules_loaded_sha256',
+           capture=True,check=False)
+    if r.returncode or r.stdout.strip() != rule_digest():
+        raise RuntimeError('Loaded Suricata rules differ from generated local.rules; '
+                           'start the requested IDS/IPS mode before testing')
 
 
 def record(results, name, passed, **kwargs):
@@ -315,21 +398,21 @@ def attack_tests(p, results, mode):
     start_inspected = counter('inspect_packets')
     # A clean, unusual, but safe URL should be forwarded and NOT generate a
     # blocked alert. The wildcard HTTP service returns 'web' for all GETs.
-    before_alerts = len(eve_alerts())
+    before_alerts = eve_cursor()
     clean = curl_from('outside', ip, '/hello?name=alice')
     time.sleep(1)
-    clean_alerts = eve_alerts()[before_alerts:]
+    clean_alerts = eve_alerts_since(before_alerts)
     clean_ok = clean.returncode == 0 and clean.stdout.strip() == 'web' and not any(x.get('alert', {}).get('action') == 'blocked' for x in clean_alerts)
     record(results, 'S00', clean_ok, expected='ALLOW_clean', curl_rc=clean.returncode)
     for ident, sid, raw_path, user_agent, data in HTTP_CASES:
         path = raw_path.replace('@MSSV@', p['mssv'])
         body = data.replace('@MSSV@', p['mssv']) if data is not None else None
-        before = len(eve_alerts())
+        before = eve_cursor()
         got = curl_from('outside', ip, path=path, user_agent=user_agent, data=body)
         # EVE may flush asynchronously.
         matched = []
         for _ in range(12):
-            matched = [x for x in eve_alerts()[before:] if int(x.get('alert', {}).get('signature_id', -1)) == sid]
+            matched = [x for x in eve_alerts_since(before) if int(x.get('alert', {}).get('signature_id', -1)) == sid]
             if matched:
                 break
             time.sleep(0.25)
@@ -345,13 +428,13 @@ def attack_tests(p, results, mode):
 
     # Safe bounded scanner/flood *inside* the private lab. Only the internal
     # DMZ test IP is targeted; no public IP, DNS or host networking involved.
-    before = len(eve_alerts())
+    before = eve_cursor()
     scan = dc('exec', '-T', 'outside', 'nmap', '-sS', '-Pn',
               '-p', '8001-8030', '--max-retries', '0', '--max-rtt-timeout',
               '500ms', '-T4', ip, check=False, capture=True)
     matched = []
     for _ in range(12):
-        matched = [x for x in eve_alerts()[before:]
+        matched = [x for x in eve_alerts_since(before)
                    if x.get('alert', {}).get('signature_id') == 1000001]
         if matched:
             break
@@ -360,12 +443,12 @@ def attack_tests(p, results, mode):
            expected='ALERT bounded SYN port scan', scan_rc=scan.returncode,
            alert_count=len(matched))
 
-    before = len(eve_alerts())
+    before = eve_cursor()
     syn = dc('exec', '-T', 'outside', 'hping3', '-S', '-p', '8080',
              '-c', '70', '-i', 'u10000', ip, check=False, capture=True)
     matched = []
     for _ in range(12):
-        matched = [x for x in eve_alerts()[before:]
+        matched = [x for x in eve_alerts_since(before)
                    if x.get('alert', {}).get('signature_id') == 1000002]
         if matched:
             break
@@ -377,6 +460,9 @@ def attack_tests(p, results, mode):
 
 def run_tests(p, suite):
     mode = (GEN / 'mode.txt').read_text().strip()
+    assert_running_rules_match_generated()
+    started_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    run_id = os.environ.get('BTL2_ACCEPTANCE_RUN_ID')
     results = []
     if suite in ('base', 'all'):
         base_tests(p, results)
@@ -395,6 +481,10 @@ def run_tests(p, suite):
     out = ROOT / 'evidence'
     out.mkdir(exist_ok=True)
     report = {'mssv': p['mssv'], 'mode': mode, 'suite': suite,
+              'run_id': run_id, 'started_at': started_at,
+              'completed_at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              'loaded_rules_sha256': rule_digest(),
+              'source_sha256': source_digest(),
               'pass_count': sum(x['pass'] for x in results),
               'total': len(results), 'results': results,
               'evidence': evidence}
@@ -427,11 +517,31 @@ def main():
         print(json.dumps(generate(mssv, args.mode), indent=2))
         return 0
     if args.action == 'preflight':
-        print('Required: Docker Engine in THIS WSL distro, Compose v2, kernel nftables+NFQUEUE+WireGuard, >=3 GiB free for SIEM.')
+        print('Required: Docker Engine in THIS WSL distro, Compose v2, kernel nftables+NFQUEUE+WireGuard checked when containers start; >=3 GiB free for SIEM.')
+        failures = []
+        # Only host tooling is checked here: nft/WireGuard/Suricata are
+        # installed and checked INSIDE the Docker image during build/start.
         for cmd in [['docker','info','--format','{{.ServerVersion}}'],
-                    ['docker','compose','version'], ['ip','-V']]:
-            r = subprocess.run(cmd, check=False, text=True, capture_output=True)
-            print(' '.join(cmd), 'rc=', r.returncode, (r.stdout or r.stderr).strip()[:160])
+                    ['docker','compose','version'], ['ip','-V'],
+                    ['nsenter','--version']]:
+            try:
+                r = subprocess.run(cmd, check=False, text=True, capture_output=True)
+                rc,output = r.returncode,(r.stdout or r.stderr).strip()[:160]
+            except OSError as err:
+                rc,output = 127,str(err)[:160]
+            print(' '.join(cmd), 'rc=', rc, output)
+            if rc:
+                failures.append(' '.join(cmd) + ': ' + output)
+        if args.siem:
+            try:
+                available=siem_memory_available_kib()
+                print('SIEM MemAvailable:', available//1024, 'MiB')
+                if available < 3*1024*1024:
+                    failures.append('SIEM requires at least 3 GiB available in WSL')
+            except (OSError,RuntimeError) as err:
+                failures.append(str(err))
+        if failures:
+            raise RuntimeError('Preflight failed: ' + '; '.join(failures))
         return 0
     if not COMPOSE.exists():
         raise RuntimeError('Run generate first')

@@ -7,11 +7,14 @@ Writes a passing evidence/siem_live.json only when all checks pass.
 Never fabricates alert counts, action types or a Kibana screenshot.
 """
 import datetime
+import hashlib
+import re
 import json
 import os
 import pathlib
 import subprocess
 import sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import time
 import urllib.error
 import urllib.request
@@ -42,12 +45,18 @@ def kibana_read(path):
         return json.load(response)
 
 
-def elastic_search():
-    query = {'size': 350,
-             'query': {'query_string': {'query': 'event_type:alert'}},
-             'sort': [{'@timestamp': {'order':'desc','unmapped_type':'date'}}],
-             '_source': ['@timestamp', 'event_type', 'alert.signature_id',
-                         'alert.signature', 'alert.action']}
+def elastic_search(started_at):
+    query = {
+        'size': 0, 'track_total_hits': True,
+        'query': {'bool': {'filter': [
+            {'term': {'event_type': 'alert'}},
+            {'range': {'@timestamp': {'gte': started_at}}}
+        ]}},
+        'aggs': {
+            'signature_ids': {'terms': {'field': 'alert.signature_id', 'size': 100}},
+            'actions': {'terms': {'field': 'alert.action', 'size': 20}}
+        }
+    }
     # Prefer docker exec when permitted. On WSL2, a rootless verifier can
     # use the explicitly supplied private Docker bridge endpoint instead.
     endpoint = os.getenv('BTL2_ELASTIC_URL', '').strip().rstrip('/')
@@ -80,19 +89,46 @@ def verify():
                 | {f'Q{i:02d}' for i in range(1,8)})
     ids = {'ips':ROOT/'evidence'/'integrated_live_ips_expanded.json',
            'ids':ROOT/'evidence'/'integrated_live_ids_expanded.json'}
-    for name, path in ids.items():
+    runs={}
+    for name,path in ids.items():
         if not path.exists():
-            raise RuntimeError('Missing complete '+name.upper()+' live evidence: '+str(path))
-        result = json.loads(path.read_text(encoding='utf-8'))
-        rows = result.get('results', [])
-        if not (result.get('mode') == name
-                and result.get('suite') == 'all'
-                and len(rows) == len(required) == 44
-                and {x.get('id') for x in rows} == required
-                and result.get('total') == len(required)
-                and result.get('pass_count') == len(required)
+            raise RuntimeError('Missing live evidence for '+name)
+        report=json.loads(path.read_text())
+        rows=report.get('results',[])
+        if not (report.get('mode')==name and report.get('suite')=='all'
+                and len(rows)==len(required)==44
+                and {x.get('id') for x in rows}==required
+                and report.get('total')==len(required)
+                and report.get('pass_count')==len(required)
                 and all(x.get('pass') is True for x in rows)):
-            raise RuntimeError('Expanded 44-case live evidence incomplete for ' + name)
+            raise RuntimeError('Incomplete 44-case evidence for '+name)
+        run_id=report.get('run_id')
+        if not isinstance(run_id,str) or not re.fullmatch(r'[0-9a-f]{32}',run_id):
+            raise RuntimeError('Missing current acceptance run_id for '+name)
+        try:
+            started=datetime.datetime.fromisoformat(report['started_at'])
+            finished=datetime.datetime.fromisoformat(report['completed_at'])
+        except (ValueError,KeyError,TypeError) as error:
+            raise RuntimeError('Invalid timestamp evidence for '+name) from error
+        now=datetime.datetime.now(datetime.timezone.utc)
+        if not (started.tzinfo and finished.tzinfo
+                and 0 <= (finished-started).total_seconds() < 14400
+                and 0 <= (now-finished).total_seconds() < 86400):
+            raise RuntimeError('Stale or invalid execution evidence for '+name)
+        import lab
+        cfg=json.loads((ROOT/'config.json').read_text())['leader_mssv']
+        hash_expected=hashlib.sha256(lab.render_rules(lab.plan(cfg),name).encode()).hexdigest()
+        if report.get('mssv')!=cfg or report.get('loaded_rules_sha256')!=hash_expected:
+            raise RuntimeError('Source/rules mismatch for '+name)
+        if report.get('source_sha256')!=lab.source_digest():
+            raise RuntimeError('Tester/source revision mismatch for '+name)
+        runs[name]={'run_id':run_id,'started':started,'finished':finished}
+    if runs['ids']['run_id']!=runs['ips']['run_id']:
+        raise RuntimeError('IDS and IPS reports are from different acceptance runs')
+    active=os.getenv('BTL2_ACCEPTANCE_RUN_ID')
+    if active and active!=runs['ids']['run_id']:
+        raise RuntimeError('Report does not belong to current acceptance run')
+    window_start=min(x['started'] for x in runs.values()).isoformat()
     kibana = kibana_read('/api/status')
     dashboard = kibana_read('/api/saved_objects/dashboard/btl2-unified')
     if dashboard.get('id') != 'btl2-unified':
@@ -144,29 +180,28 @@ def verify():
         if not running:
             raise RuntimeError('Filebeat process not observed after Docker access failure') from err
         filebeat_method = 'WSL process observation + indexed data'
-    # Filebeat indexing is asynchronous; bounded retry before any PASS claim.
+    # Read full aggregation over THIS acceptance window, not 350 recent hits.
+    expected_sids={str(sid) for sid in range(1000001,1000015)}
     for _ in range(12):
-        hits = elastic_search().get('hits', {})
-        total = hits.get('total', {})
-        count = total.get('value', 0) if isinstance(total, dict) else int(total or 0)
-        samples = [x.get('_source', {}) for x in hits.get('hits', [])]
-        alert_actions = {x.get('alert',{}).get('action') for x in samples}
-        sids = {str(x.get('alert',{}).get('signature_id')) for x in samples}
-        if count > 0 and {'blocked','allowed'}.issubset(alert_actions):
+        es=elastic_search(window_start)
+        total=es.get('hits',{}).get('total',{})
+        count=total.get('value',0) if isinstance(total,dict) else int(total or 0)
+        aggregates=es.get('aggregations',{})
+        alert_actions={str(v['key']) for v in aggregates.get('actions',{}).get('buckets',[])}
+        sids={str(v['key']) for v in aggregates.get('signature_ids',{}).get('buckets',[])}
+        if count>0 and {'allowed','blocked'} <= alert_actions and expected_sids <= sids:
             break
         time.sleep(3)
-    if count <= 0:
-        raise RuntimeError('No live Suricata alerts indexed by Elasticsearch')
-    if not {'blocked','allowed'}.issubset(alert_actions):
-        raise RuntimeError(f'Elasticsearch alert actions incomplete: {sorted(map(str,alert_actions))}')
-    if not any(sid in sids for sid in ('1000003','1000004','1000005','1000006')):
-        raise RuntimeError('Indexed samples have no original BTL Suricata SID')
-    expected_sids = {str(n) for n in range(1000001, 1000015)}
-    if not expected_sids.issubset(sids):
-        raise RuntimeError('Missing expanded or original Suricata SIDs in indexed alerts: ' +
-                           ','.join(sorted(expected_sids - sids)))
+    if count<=0:
+        raise RuntimeError('No fresh Suricata alert documents for the acceptance window')
+    if not {'allowed','blocked'} <= alert_actions:
+        raise RuntimeError('Current run does not have allowed+blocked events')
+    if not expected_sids <= sids:
+        raise RuntimeError('Current run missing SID(s): '+','.join(sorted(expected_sids-sids)))
     result = {
         'verified_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        'run_id': runs['ids']['run_id'],
+        'window_start': window_start,
         'siem_verified': True,
         'kibana_dashboard_id':'btl2-unified',
         'kibana_visualization_fields_verified':True,
