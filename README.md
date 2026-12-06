@@ -159,7 +159,14 @@ Chữ ký Suricata bổ sung SID 1000011–1000014: DNS giả lập có tên g�
 
 **Nghiệm thu:** Bằng chứng 24/24 cũ là cho phiên bản chưa mở rộng. Bản mới phải đạt **44/44 test live ở cả IDS và IPS**, rồi mới kiểm chứng Filebeat/Elasticsearch/Kibana. Không lấy kết quả của phiên bản cũ để báo cáo bản mới.
 
-Chạy theo thứ tự trên Ubuntu, sau khi Docker Engine đã bật:
+Cách gọn nhất: mở Ubuntu sau khi Docker Engine đã bật và chạy một lệnh. Nó tự dừng ở lỗi đầu tiên và ghi log, không viết báo cáo:
+
+~~~bash
+cd ~/BTL2_UNIFIED/srcs
+sudo python3 run_full_acceptance.py
+~~~
+
+Nếu cần chạy riêng từng giai đoạn:
 
 ~~~bash
 cd ~/BTL2_UNIFIED/srcs

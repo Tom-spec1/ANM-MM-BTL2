@@ -217,6 +217,15 @@ class UnifiedTests(unittest.TestCase):
         self.assertEqual(len(lab.HTTP_CASES), 8)
         self.assertEqual(len(lab.RULES), 4)
 
+    def test_full_acceptance_runner_never_claims_early_report(self):
+        code = (lab.ROOT / 'run_full_acceptance.py').read_text(encoding='utf-8')
+        self.assertIn("('IDS 44-case live tests'", code)
+        self.assertIn("('IPS 44-case live tests'", code)
+        self.assertIn("('SIEM independent evidence'", code)
+        self.assertIn("siem_live.json", code)
+        self.assertNotIn('build_docs.py', code)
+        self.assertNotIn('lab.py reset', code)
+
     def test_build_context_contains_new_service_and_rule_validation(self):
         ignore = (lab.ROOT / '.dockerignore').read_text()
         dockerfile = (lab.ROOT / 'Dockerfile').read_text()
