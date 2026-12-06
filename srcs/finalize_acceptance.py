@@ -40,6 +40,7 @@ def main():
     required_sids={str(i) for i in range(1000001,1000015)}
     if not (s.get('siem_verified') is True and
             s.get('filebeat_running') is True and
+            s.get('kibana_visualization_fields_verified') is True and
             s.get('es_alert_count',0)>0 and
             {'allowed','blocked'}.issubset(set(s.get('observed_actions',[]))) and
             required_sids.issubset(set(s.get('observed_signature_ids',[]))) and

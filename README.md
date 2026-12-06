@@ -184,3 +184,7 @@ Bằng chứng tách riêng: srcs/evidence/integrated_live_ids_expanded.json, in
 Không dùng lab.py reset khi còn cần dữ liệu EVE/Elasticsearch; reset xóa volume. Web là endpoint học tập, chưa phải DVWA gốc. SSH chỉ kiểm chứng quyền kết nối đến cổng 22, không chứng minh đăng nhập thành công.
 
 **Xem Kibana trên Windows/WSL khi Docker localhost không được chuyển tiếp:** giữ thêm một terminal Ubuntu chạy `sudo python3 siem/loopback_proxy.py` trong thư mục `srcs`, sau đó mở `http://localhost:5601/app/dashboards#/view/btl2-unified`. Proxy chỉ bind 127.0.0.1 trên WSL. Ngày 06/12/2026, Windows curl.exe -I tới localhost:5601/api/status đã trả HTTP/1.1 200 OK sau khi bật proxy. Nhấn Ctrl+C để dừng proxy khi kết thúc demo.
+
+## 11. MINH CHỨNG GIAO DIỆN KIBANA ĐÃ HOẠT ĐỘNG
+
+Ảnh chụp trực tiếp bằng Edge/Playwright tại refs/screenshots/Kibana_Dashboard_24h_REAL.png, khung Last 24 hours. Dashboard hiển thị hai panel thực: phân bố SID và bảng hành động 155 allowed / 20 blocked. Đã sửa trường từ sai tên có hậu tố .keyword sang alert.signature và alert.action, đúng Elasticsearch mapping. Trình xác minh siem/verify_siem.py hiện kiểm tra cả saved object / data view và hai aggregation field để không báo PASS giả khi panel lỗi.

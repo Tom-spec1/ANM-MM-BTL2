@@ -217,6 +217,21 @@ class UnifiedTests(unittest.TestCase):
         self.assertEqual(len(lab.HTTP_CASES), 8)
         self.assertEqual(len(lab.RULES), 4)
 
+    def test_kibana_terms_fields_match_elasticsearch(self):
+        source = (lab.ROOT / 'siem/setup_dashboard.py').read_text(encoding='utf-8')
+        self.assertIn('resolve_es_fields()', source)
+        self.assertIn("'alert.signature'", source)
+        self.assertIn("'alert.action'", source)
+        self.assertNotIn('alert.signature.keyword', source)
+        self.assertNotIn('alert.action.keyword', source)
+
+    def test_siem_verifier_rejects_broken_visualization_field_names(self):
+        text = (lab.ROOT / 'siem/verify_siem.py').read_text(encoding='utf-8')
+        self.assertIn("Kibana data view missing field:", text)
+        self.assertIn("Kibana panel", text)
+        self.assertIn("'unified-alert-signature': 'alert.signature'", text)
+        self.assertIn("'unified-alert-action': 'alert.action'", text)
+
     def test_full_acceptance_runner_never_claims_early_report(self):
         code = (lab.ROOT / 'run_full_acceptance.py').read_text(encoding='utf-8')
         self.assertIn("('IDS 44-case live tests'", code)

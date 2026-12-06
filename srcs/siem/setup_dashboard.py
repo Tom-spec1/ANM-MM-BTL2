@@ -53,6 +53,28 @@ def visualization(ident, title, chart_type, field):
          'type':'index-pattern','id':'suricata-unified'}])
 
 
+def resolve_es_fields():
+    # Suricata EVE uses direct keyword fields, without a secondary suffix.
+    # alert.signature and alert.action as aggregatable keyword fields.
+    req = urllib.request.Request(
+        BASE + '/api/index_patterns/_fields_for_wildcard?pattern=suricata-*',
+        headers={'kbn-xsrf':'btl2-fields', 'Accept':'application/json'})
+    with urllib.request.urlopen(req, timeout=18) as response:
+        result = json.load(response)
+    names = {'@timestamp','event_type','alert.signature','alert.signature_id',
+             'alert.action','src_ip','dest_ip','dest_port'}
+    fields = [f for f in result.get('fields',[]) if f.get('name') in names]
+    selected = {f['name']: f for f in fields}
+    for name in ('@timestamp','alert.signature','alert.action'):
+        if name not in selected:
+            raise RuntimeError('Index pattern missing ES field: '+name)
+    for name in ('alert.signature','alert.action'):
+        if not selected[name].get('aggregatable'):
+            raise RuntimeError('ES field not aggregatable: '+name)
+    print('Verified Kibana index pattern fields:', sorted(selected))
+    return json.dumps(fields)
+
+
 def main():
     global BASE
     # The private Docker bridge can be reachable even when WSL localhost
@@ -60,11 +82,11 @@ def main():
     BASE = resolve_kibana(max_wait_seconds=240)
     put_object('index-pattern', 'suricata-unified', {
         'title':'suricata-*', 'timeFieldName':'@timestamp',
-        'fields':'[]', 'fieldAttrs':'{}', 'typeMeta':'{}'})
+        'fields':resolve_es_fields(), 'fieldAttrs':'{}', 'typeMeta':'{}'})
     visualization('unified-alert-signature', 'BTL2 - Alerts by signature',
-                  'pie', 'alert.signature.keyword')
+                  'pie', 'alert.signature')
     visualization('unified-alert-action', 'BTL2 - Action allow vs block',
-                  'table', 'alert.action.keyword')
+                  'table', 'alert.action')
     panels = []
     for idx, (visual, w) in enumerate([('unified-alert-signature',24),
                                        ('unified-alert-action',24)]):

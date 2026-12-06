@@ -99,6 +99,26 @@ def verify():
         raise RuntimeError('Kibana dashboard ID mismatch')
     if not dashboard.get('attributes',{}).get('panelsJSON'):
         raise RuntimeError('Kibana dashboard has no visualization panels')
+    # An existing dashboard can still contain broken panels. Validate
+    # both saved aggregations against the actual keyword fields discovered
+    # by the setup script before writing an independent SIEM PASS.
+    index = kibana_read('/api/saved_objects/index-pattern/suricata-unified')
+    kibana_fields = json.loads(index.get('attributes',{}).get('fields','[]'))
+    known = {f.get('name') for f in kibana_fields}
+    for needed in ('@timestamp','alert.signature','alert.action'):
+        if needed not in known:
+            raise RuntimeError('Kibana data view missing field: ' + needed)
+    expected_panels = {
+        'unified-alert-signature': 'alert.signature',
+        'unified-alert-action': 'alert.action',
+    }
+    for visual_id, field in expected_panels.items():
+        saved = kibana_read('/api/saved_objects/visualization/' + visual_id)
+        state = json.loads(saved.get('attributes',{}).get('visState','{}'))
+        terms = [a.get('params',{}).get('field') for a in state.get('aggs',[])
+                 if a.get('type') == 'terms']
+        if field not in terms:
+            raise RuntimeError(f'Kibana panel {visual_id} uses invalid field {terms}; expected {field}')
     # Docker is authoritative when the current terminal has permission.
     # Otherwise, allow a read-only corroboration from the actual process
     # list together with live indexed Suricata documents (record method).
@@ -149,6 +169,7 @@ def verify():
         'verified_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),
         'siem_verified': True,
         'kibana_dashboard_id':'btl2-unified',
+        'kibana_visualization_fields_verified':True,
         'kibana_version':kibana.get('version',{}).get('number'),
         'filebeat_running':True,
         'filebeat_check_method':filebeat_method,
