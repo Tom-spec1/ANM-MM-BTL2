@@ -8,7 +8,9 @@ import time
 import urllib.error
 import urllib.request
 
-BASE = 'http://127.0.0.1:5601'
+from kibana_endpoint import resolve_kibana
+
+BASE = None
 
 
 def put_object(kind, ident, attrs, references=None):
@@ -52,16 +54,10 @@ def visualization(ident, title, chart_type, field):
 
 
 def main():
-    for attempt in range(30):
-        try:
-            with urllib.request.urlopen(f'{BASE}/api/status',timeout=5) as r:
-                if r.status == 200:
-                    break
-        except (OSError, TimeoutError):
-            pass
-        time.sleep(2)
-    else:
-        raise RuntimeError('Kibana did not answer at 127.0.0.1:5601')
+    global BASE
+    # The private Docker bridge can be reachable even when WSL localhost
+    # port publishing fails. Read-only endpoint discovery verifies HTTP 200.
+    BASE = resolve_kibana(max_wait_seconds=240)
     put_object('index-pattern', 'suricata-unified', {
         'title':'suricata-*', 'timeFieldName':'@timestamp',
         'fields':'[]', 'fieldAttrs':'{}', 'typeMeta':'{}'})

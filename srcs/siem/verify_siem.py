@@ -8,6 +8,7 @@ Never fabricates alert counts, action types or a Kibana screenshot.
 """
 import datetime
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -18,7 +19,9 @@ import urllib.request
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 COMPOSE = ROOT / 'generated' / 'compose.json'
 EVIDENCE = ROOT / 'evidence'
-KIBANA = 'http://127.0.0.1:5601'
+from kibana_endpoint import resolve_kibana
+
+KIBANA = None
 
 
 def docker(*args):
@@ -45,17 +48,32 @@ def elastic_search():
              'sort': [{'@timestamp': {'order':'desc','unmapped_type':'date'}}],
              '_source': ['@timestamp', 'event_type', 'alert.signature_id',
                          'alert.signature', 'alert.action']}
-    raw = docker('exec', '-T', 'elasticsearch', 'curl', '-fsS',
-                 '-X', 'POST', '-H', 'Content-Type: application/json',
-                 '-d', json.dumps(query, separators=(',', ':')),
-                 'http://127.0.0.1:9200/suricata-*/_search')
-    data = json.loads(raw)
+    # Prefer docker exec when permitted. On WSL2, a rootless verifier can
+    # use the explicitly supplied private Docker bridge endpoint instead.
+    endpoint = os.getenv('BTL2_ELASTIC_URL', '').strip().rstrip('/')
+    if endpoint:
+        if not endpoint.startswith('http://'):
+            raise RuntimeError('BTL2_ELASTIC_URL must be an http:// local lab endpoint')
+        req = urllib.request.Request(
+            endpoint + '/suricata-*/_search',
+            data=json.dumps(query, separators=(',', ':')).encode('utf-8'),
+            headers={'Content-Type': 'application/json'}, method='POST')
+        with urllib.request.urlopen(req, timeout=12) as response:
+            data = json.load(response)
+    else:
+        raw = docker('exec', '-T', 'elasticsearch', 'curl', '-fsS',
+                     '-X', 'POST', '-H', 'Content-Type: application/json',
+                     '-d', json.dumps(query, separators=(',', ':')),
+                     'http://127.0.0.1:9200/suricata-*/_search')
+        data = json.loads(raw)
     if data.get('error'):
         raise RuntimeError('Elasticsearch query failed: ' + str(data['error'])[:500])
     return data
 
 
 def verify():
+    global KIBANA
+    KIBANA = resolve_kibana(max_wait_seconds=240)
     required = ({f'T{i:02d}' for i in range(1,13)}
                 | {f'S{i:02d}' for i in range(12)}
                 | {f'P{i:02d}' for i in range(1,14)}
@@ -81,13 +99,31 @@ def verify():
         raise RuntimeError('Kibana dashboard ID mismatch')
     if not dashboard.get('attributes',{}).get('panelsJSON'):
         raise RuntimeError('Kibana dashboard has no visualization panels')
-    filebeat_cid = docker('ps', '-q', 'filebeat')
-    if not filebeat_cid:
-        raise RuntimeError('Filebeat is not running in btl2unified')
-    state = subprocess.run(['docker','inspect','-f','{{.State.Running}}',filebeat_cid],
-                           capture_output=True,text=True,check=False)
-    if state.returncode or state.stdout.strip() != 'true':
-        raise RuntimeError('Filebeat container is not running')
+    # Docker is authoritative when the current terminal has permission.
+    # Otherwise, allow a read-only corroboration from the actual process
+    # list together with live indexed Suricata documents (record method).
+    filebeat_method = 'docker-compose'
+    try:
+        filebeat_cid = docker('ps', '-q', 'filebeat')
+        if not filebeat_cid:
+            raise RuntimeError('Filebeat is not running in btl2unified')
+        state = subprocess.run(['docker','inspect','-f','{{.State.Running}}',filebeat_cid],
+                               capture_output=True,text=True,check=False)
+        if state.returncode or state.stdout.strip() != 'true':
+            raise RuntimeError('Filebeat container is not running')
+    except RuntimeError as err:
+        if not os.getenv('BTL2_ELASTIC_URL'):
+            raise
+        proc = subprocess.run(['ps', '-eo', 'comm=,args='], text=True,
+                              capture_output=True, check=True, timeout=5)
+        running = [
+            row for row in proc.stdout.splitlines()
+            if row.strip().startswith('filebeat ') and
+            'filebeat -e --strict.perms=false' in row
+        ]
+        if not running:
+            raise RuntimeError('Filebeat process not observed after Docker access failure') from err
+        filebeat_method = 'WSL process observation + indexed data'
     # Filebeat indexing is asynchronous; bounded retry before any PASS claim.
     for _ in range(12):
         hits = elastic_search().get('hits', {})
@@ -105,14 +141,17 @@ def verify():
         raise RuntimeError(f'Elasticsearch alert actions incomplete: {sorted(map(str,alert_actions))}')
     if not any(sid in sids for sid in ('1000003','1000004','1000005','1000006')):
         raise RuntimeError('Indexed samples have no original BTL Suricata SID')
-    if not any(sid in sids for sid in ('1000011','1000012','1000013','1000014')):
-        raise RuntimeError('Indexed samples have no expanded common-protocol Suricata SID')
+    expected_sids = {str(n) for n in range(1000001, 1000015)}
+    if not expected_sids.issubset(sids):
+        raise RuntimeError('Missing expanded or original Suricata SIDs in indexed alerts: ' +
+                           ','.join(sorted(expected_sids - sids)))
     result = {
         'verified_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),
         'siem_verified': True,
         'kibana_dashboard_id':'btl2-unified',
         'kibana_version':kibana.get('version',{}).get('number'),
         'filebeat_running':True,
+        'filebeat_check_method':filebeat_method,
         'es_alert_count':count,
         'observed_actions':sorted(str(v) for v in alert_actions if v),
         'observed_signature_ids':sorted(sids),

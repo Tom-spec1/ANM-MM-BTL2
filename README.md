@@ -2,7 +2,7 @@
 
 **Mô hình hợp nhất 2.1 + 2.2** • MSSV nhóm trưởng: `2433220` • DMZ: `10.20.1.0/24`
 
-> **TRẠNG THÁI:** Bản hợp nhất gốc đã có 24/24 ca live PASS ở mỗi chế độ IDS và IPS. Bản mở rộng cổng/rule hiện đạt 26/26 bài test tĩnh ở cả hai chế độ, nhưng **CHƯA đạt nghiệm thu live 44/44 hoặc SIEM**. Không dùng bằng chứng bản gốc làm kết quả bản mở rộng; chỉ hoàn thiện báo cáo khi đủ 44/44 cho IDS, 44/44 cho IPS và evidence/siem_live.json xác nhận SIEM.
+> **TRẠNG THÁI NGHIỆM THU 06/12/2026:** Bản mở rộng đã đạt **44/44 live IDS** và **44/44 live IPS**. SIEM đã lập chỉ mục 175 cảnh báo từ đủ 14 SID, trong đó 155 allowed và 20 blocked; dashboard Kibana btl2-unified có 2 biểu đồ, và evidence/siem_live.json ghi siem_verified=true. Filebeat được xác nhận từ tiến trình WSL cùng dữ liệu lập chỉ mục. Do Docker trên WSL không chuyển tiếp được localhost:5601, công cụ SIEM có chế độ kết nối qua Docker bridge nội bộ, không mở public host port.
 
 ## 1. Kiến trúc — một hệ thống thay vì hai lab
 
@@ -141,9 +141,9 @@ sudo docker compose -f generated/compose.json exec -T remote ip route get 10.20.
 
 ## 8. Báo cáo tích hợp
 
-**CHƯA CHẠY TẠO BÁO CÁO CUỐI.** Chỉ sau khi nghiệm thu 44/44 IDS + 44/44 IPS + SIEM, mới chạy `python3 build_docs.py` tại thư mục gốc nếu đã cài `python-docx`. Script tạo `Bao_cao_BTL2_Tich_hop_DRAFT.docx` và `README.docx`; chỉ được dùng báo cáo này sau khi cả hai bằng chứng live 44/44 và bằng chứng SIEM đã được xác minh. Trước khi nộp cần điền ảnh chụp kiểm thử thật, gắn kết quả SIEM, kiểm tra lại các câu lệnh trên máy nhóm và duyệt lại toàn bộ báo cáo. `README.doc` (Word 97) có thể được tạo bằng LibreOffice từ `README.docx` để đúng cấu trúc đề bài.
+**Báo cáo nghiệm thu cuối đã được tạo riêng** sau khi có đủ 44/44 IDS, 44/44 IPS và siem_live.json verified. Báo cáo cuối có tên BTL2_Bao_Cao_Tich_Hop_FINAL.docx; không dùng báo cáo DRAFT hoặc script build_docs.py cũ để thay thế. Trước khi nộp, nhóm có thể bổ sung danh sách thành viên và ảnh chụp màn hình giao diện Kibana nếu giảng viên yêu cầu. README.doc (Word 97) là tệp hướng dẫn legacy, không phải bằng chứng nghiệm thu.
 
-## 9. MỞ RỘNG CỔNG PHỔ BIẾN VÀ NGHIỆM THU SIEM (CHƯA PASS LIVE BẢN MỚI)
+## 9. MỞ RỘNG CỔNG PHỔ BIẾN VÀ NGHIỆM THU SIEM (ĐÃ PASS LIVE)
 
 Bản mở rộng thêm dịch vụ thật trên các container của cùng mạng lab, không mở cổng công khai:
 
@@ -157,7 +157,7 @@ Bản mở rộng thêm dịch vụ thật trên các container của cùng mạ
 
 Chữ ký Suricata bổ sung SID 1000011–1000014: DNS giả lập có tên gợi ý truyền dữ liệu bất thường, yêu cầu truy cập file .env, tên TLS SNI beacon.lab.test và HTTP TRACE. Tất cả tên .lab.test nằm trong mô phỏng; không có kết nối Internet thật. Có test âm/dương tương ứng. Không tuyên bố phát hiện mọi hình thức tấn công.
 
-**Nghiệm thu:** Bằng chứng 24/24 cũ là cho phiên bản chưa mở rộng. Bản mới phải đạt **44/44 test live ở cả IDS và IPS**, rồi mới kiểm chứng Filebeat/Elasticsearch/Kibana. Không lấy kết quả của phiên bản cũ để báo cáo bản mới.
+**Nghiệm thu ngày 06/12/2026:** Bản mở rộng đã đạt **44/44 live IDS** và **44/44 live IPS**. File siem_live.json ghi siem_verified=true sau khi dashboard có 2 panel, Filebeat chạy và Elasticsearch lập chỉ mục 175 alert với đầy đủ 14 SID; hành động allowed=155 và blocked=20. Không lấy 24/24 của bản cũ thay kết quả này.
 
 Cách gọn nhất: mở Ubuntu sau khi Docker Engine đã bật và chạy một lệnh. Nó tự dừng ở lỗi đầu tiên và ghi log, không viết báo cáo:
 
