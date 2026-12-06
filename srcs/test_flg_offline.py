@@ -1,4 +1,4 @@
-"""Offline FLG-style contract and boundary checks for BTL 2.1 + 2.2.
+"""Offline contract and boundary tests for the complete BTL2 network-security lab.
 
 No Docker, sudo, network traffic, or host firewall changes.
 Green tests prove static invariants, not live packet behavior.

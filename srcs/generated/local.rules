@@ -1,4 +1,4 @@
-# Unified 2.1 + 2.2 educational signatures. Selected 2.2 SID meanings retained.
+# BTL2 network-security signatures for IDS and IPS modes.
 # ACTION_INJECTION: in IDS mode 'drop' is rendered as 'alert', in IPS mode as 'drop'.
 alert tcp $EXTERNAL_NET any -> $HOME_NET any (msg:"BTL - TCP SYN port scan"; flags:S; threshold:type threshold, track by_src, count 20, seconds 5; classtype:attempted-recon; sid:1000001; rev:2;)
 alert tcp $EXTERNAL_NET any -> $HOME_NET any (msg:"BTL - SYN flood threshold"; flags:S; detection_filter:track by_dst, count 50, seconds 2; classtype:attempted-dos; sid:1000002; rev:2;)

@@ -46,7 +46,7 @@ def visualization(ident, title, chart_type, field):
         'title': title,
         'visState': json.dumps(state),
         'uiStateJSON': '{}',
-        'description': 'Unified Suricata NFQUEUE alerts from BTL 2.1 + 2.2',
+        'description': 'Suricata NFQUEUE alerts from the BTL2 network-security lab',
         'version': 1,
         'kibanaSavedObjectMeta': {'searchSourceJSON':json.dumps(source)}
     }, [{'name':'kibanaSavedObjectMeta.searchSourceJSON.index',

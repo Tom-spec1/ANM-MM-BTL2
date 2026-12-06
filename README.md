@@ -1,6 +1,6 @@
 # Bài tập lớn 2 — Firewall, VPN, IDS/IPS và SIEM
 
-Mô hình tích hợp phần 2.1 (nftables, WireGuard) và phần 2.2 (Suricata, Filebeat, Elasticsearch, Kibana). Lưu lượng thực nghiệm chạy trong mạng Docker riêng.
+Bài tập lớn 2 xây dựng mô hình bảo mật mạng nhiều lớp trên Docker Linux, gồm phân vùng mạng, tường lửa nftables, VPN WireGuard, phát hiện và ngăn chặn bằng Suricata, cùng hệ thống giám sát Filebeat – Elasticsearch – Kibana. Các thành phần hoạt động trên một topology Docker riêng và được kiểm thử theo các luồng truy cập thực tế.
 
 ## Kiến trúc
 
@@ -70,7 +70,7 @@ Chứng cứ sau sửa nằm tại `srcs/evidence/live_verified_v2_20261206/`:
 
 Ảnh dashboard: `refs/screenshots/Kibana_Dashboard_24h_REAL.png`. Ảnh chụp ở thời điểm khác với kết quả truy vấn SIEM cuối nên số lượng cảnh báo có thể khác.
 
-**Báo cáo:** `Bao_cao_BTL2_Tich_hop_FINAL.docx`.
+**Báo cáo:** `Bao_cao_BTL2_FINAL.docx`.
 
 ## Mã nguồn
 
@@ -84,4 +84,4 @@ Chứng cứ sau sửa nằm tại `srcs/evidence/live_verified_v2_20261206/`:
 
 Web là endpoint phục vụ thực nghiệm, không phải DVWA đầy đủ. Bộ chữ ký chỉ phát hiện các mẫu định nghĩa trong bài lab, không đại diện cho giải pháp bảo mật dùng trong môi trường sản xuất.
 
-Nguồn gốc: [phần 2.1](https://github.com/Tom-spec1/ANM-MM-BTL2.1) và [phần 2.2](https://github.com/thuongng22/ANM-MM-BTL2.2).
+Mã nguồn tham khảo: [mạng, tường lửa và VPN](https://github.com/Tom-spec1/ANM-MM-BTL2.1); [Suricata và giám sát ELK](https://github.com/thuongng22/ANM-MM-BTL2.2).

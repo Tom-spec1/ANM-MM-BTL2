@@ -1,4 +1,4 @@
-"""Single isolated lab for BTL 2.1 firewall+WireGuard and BTL 2.2 Suricata IPS+SIEM.
+"""Single isolated BTL2 network-security lab with nftables, WireGuard, Suricata and SIEM.
 
 Run on Linux / Ubuntu WSL2 where Docker Engine and the nft/NFQUEUE kernel
 features are available. No host bridge, host firewall, WAN gateway, or Internet
