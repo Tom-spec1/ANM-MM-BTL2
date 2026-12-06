@@ -1,7 +1,43 @@
+# Python/OS/editor artifacts
 __pycache__/
-*.pyc
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local credentials, keys and logs
 .env
+.env.*
+!.env.example
 *.key
 *.pem
+*.p12
+*.pfx
 *.log
 ~$*
+
+# Legacy or intermediate documents/builders (kept locally)
+/Bao_cao_2.1.docx
+/Bao_cao_BTL2_Tich_hop_DRAFT.docx
+/README.doc
+/README.docx
+/build_docs.py
+/srcs/build_submission_*.py
+/srcs/finalize_acceptance.py
+/refs/INTEGRATION_PROVENANCE.md
+/refs/REFERENCES.md
+/refs/screenshots/README.md
+
+# Keep only the four final machine-verified evidence receipts in Git
+/srcs/evidence/*
+!/srcs/evidence/live_verified_v2_20261206/
+/srcs/evidence/live_verified_v2_20261206/*
+!/srcs/evidence/live_verified_v2_20261206/integrated_live_ids_expanded.json
+!/srcs/evidence/live_verified_v2_20261206/integrated_live_ips_expanded.json
+!/srcs/evidence/live_verified_v2_20261206/siem_live.json
+!/srcs/evidence/live_verified_v2_20261206/postrepair_acceptance_summary.json

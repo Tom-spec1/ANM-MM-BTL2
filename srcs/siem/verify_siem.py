@@ -10,6 +10,7 @@ import datetime
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import time
@@ -18,7 +19,10 @@ import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 COMPOSE = ROOT / 'generated' / 'compose.json'
-EVIDENCE = ROOT / 'evidence'
+LABEL = os.environ.get('BTL2_TEST_RUN_LABEL', '').strip()
+if LABEL and not re.fullmatch(r'[A-Za-z0-9_-]{1,50}', LABEL):
+    raise ValueError('Invalid BTL2_TEST_RUN_LABEL')
+EVIDENCE = ROOT / 'evidence' / LABEL
 from kibana_endpoint import resolve_kibana
 
 KIBANA = None
@@ -78,8 +82,8 @@ def verify():
                 | {f'S{i:02d}' for i in range(12)}
                 | {f'P{i:02d}' for i in range(1,14)}
                 | {f'Q{i:02d}' for i in range(1,8)})
-    ids = {'ips':ROOT/'evidence'/'integrated_live_ips_expanded.json',
-           'ids':ROOT/'evidence'/'integrated_live_ids_expanded.json'}
+    ids = {'ips':EVIDENCE/'integrated_live_ips_expanded.json',
+           'ids':EVIDENCE/'integrated_live_ids_expanded.json'}
     for name, path in ids.items():
         if not path.exists():
             raise RuntimeError('Missing complete '+name.upper()+' live evidence: '+str(path))

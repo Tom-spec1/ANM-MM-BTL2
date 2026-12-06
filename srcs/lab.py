@@ -6,8 +6,10 @@ facing port is configured. See README.md for the acceptance contract.
 """
 import argparse
 import collections
+import datetime
 import ipaddress
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -263,7 +265,12 @@ def curl_from(src, target, path='/', port=8080, user_agent=None, data=None):
     return dc('exec', '-T', src, *cmd, check=False, capture=True)
 
 
-def eve_alerts():
+def eve_alerts(since=None):
+    """Return real EVE alerts newer than an epoch timestamp, not a tail index.
+
+    Tail is a rolling window: index slicing silently loses hits when the log
+    grows beyond 2000 lines. Comparing event timestamps prevents that bug.
+    """
     r = dc('exec', '-T', 'firewall', 'tail', '-n', '2000',
            '/var/log/suricata/eve.json', capture=True, check=False)
     results = []
@@ -272,8 +279,16 @@ def eve_alerts():
             data = json.loads(line)
         except ValueError:
             continue
-        if data.get('event_type') == 'alert':
-            results.append(data)
+        if data.get('event_type') != 'alert':
+            continue
+        if since is not None:
+            try:
+                emitted = datetime.datetime.fromisoformat(data['timestamp']).timestamp()
+            except (KeyError, ValueError, TypeError):
+                continue
+            if emitted < since:
+                continue
+        results.append(data)
     return results
 
 
@@ -315,21 +330,31 @@ def attack_tests(p, results, mode):
     start_inspected = counter('inspect_packets')
     # A clean, unusual, but safe URL should be forwarded and NOT generate a
     # blocked alert. The wildcard HTTP service returns 'web' for all GETs.
-    before_alerts = len(eve_alerts())
-    clean = curl_from('outside', ip, '/hello?name=alice')
+    before_alerts = time.time()
+    # A benign apostrophe is a SQLi near-neighbor; it must never alert.
+    clean = curl_from('outside', ip, '/books?q=O%27Reilly')
     time.sleep(1)
-    clean_alerts = eve_alerts()[before_alerts:]
-    clean_ok = clean.returncode == 0 and clean.stdout.strip() == 'web' and not any(x.get('alert', {}).get('action') == 'blocked' for x in clean_alerts)
+    # Ignore volumetric SYN alerts that may legitimately fire after a flood
+    # test. This case checks HTTP signatures, not network-rate thresholds.
+    clean_alerts = [
+        x for x in eve_alerts(before_alerts)
+        if int(x.get('alert', {}).get('signature_id', -1)) in range(1000003, 1000011)
+        and x.get('src_ip') == p['hosts']['outside']
+        and x.get('dest_ip') == ip
+        and x.get('dest_port') == 8080
+    ]
+    # Check every alert action, not only 'blocked': IDS false positives are 'allowed'.
+    clean_ok = clean.returncode == 0 and clean.stdout.strip() == 'web' and not clean_alerts
     record(results, 'S00', clean_ok, expected='ALLOW_clean', curl_rc=clean.returncode)
     for ident, sid, raw_path, user_agent, data in HTTP_CASES:
         path = raw_path.replace('@MSSV@', p['mssv'])
         body = data.replace('@MSSV@', p['mssv']) if data is not None else None
-        before = len(eve_alerts())
+        before = time.time()
         got = curl_from('outside', ip, path=path, user_agent=user_agent, data=body)
         # EVE may flush asynchronously.
         matched = []
         for _ in range(12):
-            matched = [x for x in eve_alerts()[before:] if int(x.get('alert', {}).get('signature_id', -1)) == sid]
+            matched = [x for x in eve_alerts(before) if int(x.get('alert', {}).get('signature_id', -1)) == sid]
             if matched:
                 break
             time.sleep(0.25)
@@ -345,13 +370,13 @@ def attack_tests(p, results, mode):
 
     # Safe bounded scanner/flood *inside* the private lab. Only the internal
     # DMZ test IP is targeted; no public IP, DNS or host networking involved.
-    before = len(eve_alerts())
+    before = time.time()
     scan = dc('exec', '-T', 'outside', 'nmap', '-sS', '-Pn',
               '-p', '8001-8030', '--max-retries', '0', '--max-rtt-timeout',
               '500ms', '-T4', ip, check=False, capture=True)
     matched = []
     for _ in range(12):
-        matched = [x for x in eve_alerts()[before:]
+        matched = [x for x in eve_alerts(before)
                    if x.get('alert', {}).get('signature_id') == 1000001]
         if matched:
             break
@@ -360,12 +385,12 @@ def attack_tests(p, results, mode):
            expected='ALERT bounded SYN port scan', scan_rc=scan.returncode,
            alert_count=len(matched))
 
-    before = len(eve_alerts())
+    before = time.time()
     syn = dc('exec', '-T', 'outside', 'hping3', '-S', '-p', '8080',
              '-c', '70', '-i', 'u10000', ip, check=False, capture=True)
     matched = []
     for _ in range(12):
-        matched = [x for x in eve_alerts()[before:]
+        matched = [x for x in eve_alerts(before)
                    if x.get('alert', {}).get('signature_id') == 1000002]
         if matched:
             break
@@ -392,8 +417,13 @@ def run_tests(p, suite):
         ('suricata_version', 'firewall', ['suricata', '-V'])]:
         data = dc('exec', '-T', service, *command, capture=True, check=False)
         evidence[name] = data.stdout[:12000]
-    out = ROOT / 'evidence'
-    out.mkdir(exist_ok=True)
+    # Optional isolated evidence folder for post-repair live retests. Keep the
+    # original immutable signed-off receipts in evidence/ untouched.
+    label = os.environ.get('BTL2_TEST_RUN_LABEL', '').strip()
+    if label and not re.fullmatch(r'[A-Za-z0-9_-]{1,50}', label):
+        raise ValueError('Invalid BTL2_TEST_RUN_LABEL')
+    out = ROOT / 'evidence' / label
+    out.mkdir(parents=True, exist_ok=True)
     report = {'mssv': p['mssv'], 'mode': mode, 'suite': suite,
               'pass_count': sum(x['pass'] for x in results),
               'total': len(results), 'results': results,
@@ -428,11 +458,15 @@ def main():
         return 0
     if args.action == 'preflight':
         print('Required: Docker Engine in THIS WSL distro, Compose v2, kernel nftables+NFQUEUE+WireGuard, >=3 GiB free for SIEM.')
+        all_ok = True
         for cmd in [['docker','info','--format','{{.ServerVersion}}'],
                     ['docker','compose','version'], ['ip','-V']]:
             r = subprocess.run(cmd, check=False, text=True, capture_output=True)
             print(' '.join(cmd), 'rc=', r.returncode, (r.stdout or r.stderr).strip()[:160])
-        return 0
+            all_ok = all_ok and r.returncode == 0
+        if not all_ok:
+            print('PREFLIGHT FAILED: repair unavailable dependencies/permissions before live tests.', file=sys.stderr)
+        return 0 if all_ok else 1
     if not COMPOSE.exists():
         raise RuntimeError('Run generate first')
     p = json.loads((GEN / 'plan.json').read_text())

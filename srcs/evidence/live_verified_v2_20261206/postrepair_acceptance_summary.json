@@ -1,0 +1,59 @@
+{
+  "checked_at_utc": "2026-12-06T03:16:44.635245+00:00",
+  "result": "PASS_EXISTING_TOPOLOGY_LIVE_TESTS",
+  "offline": {
+    "passed": 51,
+    "total": 51
+  },
+  "live_modes": {
+    "ids": {
+      "passed": 44,
+      "total": 44,
+      "sha256": "e3c0c68bf56746dddb2d997927f8f746aff141421b641e1f0fa067032fde170b"
+    },
+    "ips": {
+      "passed": 44,
+      "total": 44,
+      "sha256": "c68217c7eff84a0982104ac6d129cf8ed44432bd2ae2a9c94510528d9203b49a"
+    }
+  },
+  "live_total": {
+    "passed": 88,
+    "total": 88
+  },
+  "siem": {
+    "verified": true,
+    "es_alert_count": 336,
+    "actions": [
+      "allowed",
+      "blocked"
+    ],
+    "sids": [
+      "1000001",
+      "1000002",
+      "1000003",
+      "1000004",
+      "1000005",
+      "1000006",
+      "1000007",
+      "1000008",
+      "1000009",
+      "1000010",
+      "1000011",
+      "1000012",
+      "1000013",
+      "1000014"
+    ],
+    "sha256": "8b665d4542d5b5db60f967c1e2f801b1db49215abbca4b1db5f09f06b5589f7d"
+  },
+  "final_runtime_mode": "ips",
+  "final_suricata_t": "14/14 signatures loaded, 0 failed",
+  "final_ips_smoke": {
+    "sid": 1000012,
+    "action": "blocked",
+    "timestamp": "2026-12-06T03:15:54.101660+0000"
+  },
+  "git_diff_check": "PASS",
+  "cold_restart_after_repair": "NOT_REVALIDATED_REQUIRES_WSL_ROOT_TO_REWIRE_TOPOLOGY",
+  "note": "IDS and IPS are real live tests with rules reloaded in the existing isolated topology, not cold-start acceptance."
+}

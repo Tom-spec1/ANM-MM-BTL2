@@ -1,0 +1,487 @@
+{
+  "mssv": "2433220",
+  "mode": "ids",
+  "suite": "all",
+  "pass_count": 44,
+  "total": 44,
+  "results": [
+    {
+      "id": "T01",
+      "pass": true,
+      "expected": "ALLOW",
+      "src": "outside",
+      "dst": "web",
+      "port": 8080,
+      "curl_rc": 0,
+      "nft_drop_delta": 0
+    },
+    {
+      "id": "T02",
+      "pass": true,
+      "expected": "DROP",
+      "src": "outside",
+      "dst": "office",
+      "port": 8080,
+      "curl_rc": 28,
+      "nft_drop_delta": 2
+    },
+    {
+      "id": "T03",
+      "pass": true,
+      "expected": "DROP",
+      "src": "outside",
+      "dst": "web",
+      "port": 9090,
+      "curl_rc": 28,
+      "nft_drop_delta": 2
+    },
+    {
+      "id": "T04",
+      "pass": true,
+      "expected": "ALLOW",
+      "src": "office",
+      "dst": "web",
+      "port": 8080,
+      "curl_rc": 0,
+      "nft_drop_delta": 0
+    },
+    {
+      "id": "T05",
+      "pass": true,
+      "expected": "ALLOW",
+      "src": "office",
+      "dst": "outside",
+      "port": 8080,
+      "curl_rc": 0,
+      "nft_drop_delta": 0
+    },
+    {
+      "id": "T06",
+      "pass": true,
+      "expected": "DROP",
+      "src": "web",
+      "dst": "office",
+      "port": 8080,
+      "curl_rc": 28,
+      "nft_drop_delta": 2
+    },
+    {
+      "id": "T07",
+      "pass": true,
+      "expected": "DROP",
+      "src": "web",
+      "dst": "outside",
+      "port": 8080,
+      "curl_rc": 28,
+      "nft_drop_delta": 2
+    },
+    {
+      "id": "T08",
+      "pass": true,
+      "expected": "ALLOW",
+      "src": "remote",
+      "dst": "office",
+      "port": 8080,
+      "curl_rc": 0,
+      "nft_drop_delta": 0
+    },
+    {
+      "id": "T09",
+      "pass": true,
+      "expected": "DROP",
+      "src": "remote",
+      "dst": "office",
+      "port": 9090,
+      "curl_rc": 28,
+      "nft_drop_delta": 2
+    },
+    {
+      "id": "T10",
+      "pass": true,
+      "expected": "ALLOW",
+      "src": "remote",
+      "dst": "web",
+      "port": 8080,
+      "curl_rc": 0,
+      "nft_drop_delta": 0
+    },
+    {
+      "id": "T11",
+      "pass": true,
+      "expected": "DROP",
+      "src": "office",
+      "dst": "web",
+      "port": 9090,
+      "curl_rc": 28,
+      "nft_drop_delta": 2
+    },
+    {
+      "id": "T12",
+      "pass": true,
+      "expected": "recent WireGuard handshake"
+    },
+    {
+      "id": "P01",
+      "pass": true,
+      "protocol": "http",
+      "src": "outside",
+      "dst": "web",
+      "port": 80,
+      "expected": "ALLOW",
+      "probe_rc": 0,
+      "nft_drop_delta": 0,
+      "output": "web",
+      "stderr": ""
+    },
+    {
+      "id": "P02",
+      "pass": true,
+      "protocol": "https",
+      "src": "outside",
+      "dst": "web",
+      "port": 443,
+      "expected": "ALLOW",
+      "probe_rc": 0,
+      "nft_drop_delta": 0,
+      "output": "web",
+      "stderr": ""
+    },
+    {
+      "id": "P03",
+      "pass": true,
+      "protocol": "http",
+      "src": "office",
+      "dst": "web",
+      "port": 80,
+      "expected": "ALLOW",
+      "probe_rc": 0,
+      "nft_drop_delta": 0,
+      "output": "web",
+      "stderr": ""
+    },
+    {
+      "id": "P04",
+      "pass": true,
+      "protocol": "https",
+      "src": "office",
+      "dst": "web",
+      "port": 443,
+      "expected": "ALLOW",
+      "probe_rc": 0,
+      "nft_drop_delta": 0,
+      "output": "web",
+      "stderr": ""
+    },
+    {
+      "id": "P05",
+      "pass": true,
+      "protocol": "dns-udp",
+      "src": "outside",
+      "dst": "web",
+      "port": 53,
+      "expected": "ALLOW",
+      "probe_rc": 0,
+      "nft_drop_delta": 0,
+      "output": "10.20.1.10",
+      "stderr": ""
+    },
+    {
+      "id": "P06",
+      "pass": true,
+      "protocol": "dns-tcp",
+      "src": "outside",
+      "dst": "web",
+      "port": 53,
+      "expected": "ALLOW",
+      "probe_rc": 0,
+      "nft_drop_delta": 0,
+      "output": "10.20.1.10",
+      "stderr": ""
+    },
+    {
+      "id": "P07",
+      "pass": true,
+      "protocol": "dns-udp",
+      "src": "office",
+      "dst": "web",
+      "port": 53,
+      "expected": "ALLOW",
+      "probe_rc": 0,
+      "nft_drop_delta": 0,
+      "output": "10.20.1.10",
+      "stderr": ""
+    },
+    {
+      "id": "P08",
+      "pass": true,
+      "protocol": "dns-tcp",
+      "src": "office",
+      "dst": "web",
+      "port": 53,
+      "expected": "ALLOW",
+      "probe_rc": 0,
+      "nft_drop_delta": 0,
+      "output": "10.20.1.10",
+      "stderr": ""
+    },
+    {
+      "id": "P09",
+      "pass": true,
+      "protocol": "ssh",
+      "src": "remote",
+      "dst": "office",
+      "port": 22,
+      "expected": "ALLOW",
+      "probe_rc": 0,
+      "nft_drop_delta": 0,
+      "output": "",
+      "stderr": "Connection to 10.20.2.10 22 port [tcp/ssh] succeeded!"
+    },
+    {
+      "id": "P10",
+      "pass": true,
+      "protocol": "ssh",
+      "src": "outside",
+      "dst": "office",
+      "port": 22,
+      "expected": "DROP",
+      "probe_rc": 1,
+      "nft_drop_delta": 3,
+      "output": "",
+      "stderr": ""
+    },
+    {
+      "id": "P11",
+      "pass": true,
+      "protocol": "ssh",
+      "src": "web",
+      "dst": "office",
+      "port": 22,
+      "expected": "DROP",
+      "probe_rc": 1,
+      "nft_drop_delta": 3,
+      "output": "",
+      "stderr": ""
+    },
+    {
+      "id": "P12",
+      "pass": true,
+      "protocol": "dns-udp",
+      "src": "remote",
+      "dst": "web",
+      "port": 53,
+      "expected": "ALLOW",
+      "probe_rc": 0,
+      "nft_drop_delta": 0,
+      "output": "10.20.1.10",
+      "stderr": ""
+    },
+    {
+      "id": "P13",
+      "pass": true,
+      "protocol": "https",
+      "src": "remote",
+      "dst": "web",
+      "port": 443,
+      "expected": "ALLOW",
+      "probe_rc": 0,
+      "nft_drop_delta": 0,
+      "output": "web",
+      "stderr": ""
+    },
+    {
+      "id": "S00",
+      "pass": true,
+      "expected": "ALLOW_clean",
+      "curl_rc": 0
+    },
+    {
+      "id": "S01",
+      "pass": true,
+      "signature_id": 1000003,
+      "expected": "ALERT_ALLOWED",
+      "curl_rc": 0,
+      "observed_actions": [
+        "allowed"
+      ]
+    },
+    {
+      "id": "S02",
+      "pass": true,
+      "signature_id": 1000004,
+      "expected": "ALERT_ALLOWED",
+      "curl_rc": 0,
+      "observed_actions": [
+        "allowed"
+      ]
+    },
+    {
+      "id": "S03",
+      "pass": true,
+      "signature_id": 1000005,
+      "expected": "ALERT_ALLOWED",
+      "curl_rc": 0,
+      "observed_actions": [
+        "allowed"
+      ]
+    },
+    {
+      "id": "S04",
+      "pass": true,
+      "signature_id": 1000006,
+      "expected": "ALERT_ALLOWED",
+      "curl_rc": 0,
+      "observed_actions": [
+        "allowed"
+      ]
+    },
+    {
+      "id": "S05",
+      "pass": true,
+      "signature_id": 1000007,
+      "expected": "ALERT_ALLOWED",
+      "curl_rc": 0,
+      "observed_actions": [
+        "allowed"
+      ]
+    },
+    {
+      "id": "S06",
+      "pass": true,
+      "signature_id": 1000008,
+      "expected": "ALERT_ALLOWED",
+      "curl_rc": 0,
+      "observed_actions": [
+        "allowed"
+      ]
+    },
+    {
+      "id": "S07",
+      "pass": true,
+      "signature_id": 1000009,
+      "expected": "ALERT_ALLOWED",
+      "curl_rc": 0,
+      "observed_actions": [
+        "allowed"
+      ]
+    },
+    {
+      "id": "S08",
+      "pass": true,
+      "signature_id": 1000010,
+      "expected": "ALERT_ALLOWED",
+      "curl_rc": 0,
+      "observed_actions": [
+        "allowed"
+      ]
+    },
+    {
+      "id": "S09",
+      "pass": true,
+      "expected": "nftables NFQUEUE inspection counter advanced"
+    },
+    {
+      "id": "S10",
+      "pass": true,
+      "expected": "ALERT bounded SYN port scan",
+      "scan_rc": 0,
+      "alert_count": 1
+    },
+    {
+      "id": "S11",
+      "pass": true,
+      "expected": "ALERT 70 rate-limited SYN probes",
+      "probe_rc": 0,
+      "alert_count": 20
+    },
+    {
+      "id": "Q01",
+      "pass": true,
+      "expected": "ALLOW_COMMON_PROTOCOL_NEAR_NEIGHBOR_NO_ALERT",
+      "probe_rc": 0,
+      "checked_port": 80,
+      "checked_signature_id": 1000012,
+      "observed_alert_sids": [],
+      "other_port_alerts": [
+        1000002
+      ],
+      "output": "web"
+    },
+    {
+      "id": "Q02",
+      "pass": true,
+      "expected": "ALLOW_COMMON_PROTOCOL_NEAR_NEIGHBOR_NO_ALERT",
+      "probe_rc": 0,
+      "checked_port": 443,
+      "checked_signature_id": 1000013,
+      "observed_alert_sids": [],
+      "other_port_alerts": [],
+      "output": "web"
+    },
+    {
+      "id": "Q03",
+      "pass": true,
+      "expected": "ALLOW_COMMON_PROTOCOL_NEAR_NEIGHBOR_NO_ALERT",
+      "probe_rc": 0,
+      "checked_port": 53,
+      "checked_signature_id": 1000011,
+      "observed_alert_sids": [],
+      "other_port_alerts": [],
+      "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 3108\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHOR"
+    },
+    {
+      "id": "Q04",
+      "pass": true,
+      "signature_id": 1000011,
+      "expected": "ALLOWED",
+      "probe_rc": 0,
+      "observed_actions": [
+        "allowed"
+      ],
+      "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 12798\n;; flags: qr rd ra; QUERY: 1, ANSWER",
+      "stderr": ""
+    },
+    {
+      "id": "Q05",
+      "pass": true,
+      "signature_id": 1000012,
+      "expected": "ALLOWED",
+      "probe_rc": 0,
+      "observed_actions": [
+        "allowed"
+      ],
+      "output": "web\n",
+      "stderr": ""
+    },
+    {
+      "id": "Q06",
+      "pass": true,
+      "signature_id": 1000013,
+      "expected": "ALLOWED",
+      "probe_rc": 0,
+      "observed_actions": [
+        "allowed"
+      ],
+      "output": "web\n",
+      "stderr": ""
+    },
+    {
+      "id": "Q07",
+      "pass": true,
+      "signature_id": 1000014,
+      "expected": "ALLOWED",
+      "probe_rc": 0,
+      "observed_actions": [
+        "allowed"
+      ],
+      "output": "web\n",
+      "stderr": ""
+    }
+  ],
+  "evidence": {
+    "firewall": "table inet lab {\n\tcounter forward_drop {\n\t\tpackets 288 bytes 14400\n\t}\n\n\tcounter input_drop {\n\t\tpackets 0 bytes 0\n\t}\n\n\tcounter inspect_packets {\n\t\tpackets 3238 bytes 300065\n\t}\n\n\tchain input {\n\t\ttype filter hook input priority filter; policy drop;\n\t\tiifname \"lo\" accept\n\t\tct state invalid counter packets 0 bytes 0 drop\n\t\tct state established,related accept\n\t\tiifname \"eth-external\" ip saddr 10.20.3.0/24 ip daddr 10.20.3.254 udp dport 51820 counter packets 1 bytes 176 accept\n\t\tcounter name \"input_drop\" drop\n\t}\n\n\tchain inspect {\n\t\ttype filter hook forward priority -100; policy accept;\n\t\tmeta nfproto ipv4 meta l4proto { tcp, udp } counter name \"inspect_packets\" queue to 1\n\t}\n\n\tchain forward {\n\t\ttype filter hook forward priority filter; policy drop;\n\t\tct state invalid counter packets 0 bytes 0 drop\n\t\tiifname \"eth-dmz\" ip saddr != 10.20.1.0/24 counter name \"forward_drop\" drop\n\t\tiifname \"eth-internal\" ip saddr != 10.20.2.0/24 counter name \"forward_drop\" drop\n\t\tiifname \"eth-external\" ip saddr != 10.20.3.0/24 counter name \"forward_drop\" drop\n\t\tiifname \"wg0\" ip saddr != 10.20.4.2 counter name \"forward_drop\" drop\n\t\tmeta nfproto ipv6 counter name \"forward_drop\" drop\n\t\tct state established,related counter packets 2035 bytes 197872 accept\n\t\tiifname \"eth-external\" oifname \"eth-dmz\" ip saddr 10.20.3.0/24 ip daddr 10.20.1.10 tcp dport 8080 ct state new counter packets 416 bytes 17960 accept\n\t\tiifname \"eth-internal\" oifname \"eth-dmz\" ip saddr 10.20.2.0/24 ip daddr 10.20.1.10 tcp dport 8080 ct state new counter packets 6 bytes 360 accept\n\t\tiifname \"eth-internal\" oifname \"eth-external\" ip saddr 10.20.2.0/24 ip daddr 10.20.3.10 tcp dport 8080 ct state new counter packets 6 bytes 360 accept\n\t\tiifname \"wg0\" oifname \"eth-internal\" ip saddr 10.20.4.2 ip daddr 10.20.2.10 tcp dport 8080 ct state new counter packets 6 bytes 360 accept\n\t\tiifname \"eth-external\" oifname \"eth-dmz\" ip saddr 10.20.3.0/24 ip daddr 10.20.1.10 tcp dport 80 ct state new counter packets 21 bytes 1260 accept\n\t\tiifname \"eth-external\" oifname \"eth-dmz\" ip saddr 10.20.3.0/24 ip daddr 10.20.1.10 tcp dport 443 ct state new counter packets 22 bytes 1320 accept\n\t\tiifname \"eth-external\" oifname \"eth-dmz\" ip saddr 10.20.3.0/24 ip daddr 10.20.1.10 udp dport 53 ct state new counter packets 22 bytes 1847 accept\n\t\tiifname \"eth-external\" oifname \"eth-dmz\" ip saddr 10.20.3.0/24 ip daddr 10.20.1.10 tcp dport 53 ct state new counter packets 6 bytes 360 accept\n\t\tiifname \"eth-internal\" oifname \"eth-dmz\" ip saddr 10.20.2.0/24 ip daddr 10.20.1.10 tcp dport 80 ct state new counter packets 6 bytes 360 accept\n\t\tiifname \"eth-internal\" oifname \"eth-dmz\" ip saddr 10.20.2.0/24 ip daddr 10.20.1.10 tcp dport 443 ct state new counter packets 6 bytes 360 accept\n\t\tiifname \"eth-internal\" oifname \"eth-dmz\" ip saddr 10.20.2.0/24 ip daddr 10.20.1.10 udp dport 53 ct state new counter packets 6 bytes 486 accept\n\t\tiifname \"eth-internal\" oifname \"eth-dmz\" ip saddr 10.20.2.0/24 ip daddr 10.20.1.10 tcp dport 53 ct state new counter packets 6 bytes 360 accept\n\t\tiifname \"wg0\" oifname \"eth-internal\" ip saddr 10.20.4.2 ip daddr 10.20.2.10 tcp dport 22 ct state new counter packets 6 bytes 360 accept\n\t\tcounter name \"forward_drop\" drop\n\t}\n}\n",
+    "route": "10.20.2.10 dev wg0 src 10.20.4.2 uid 0 \n    cache \n",
+    "vpn": "interface: wg0\n  public key: uq/7TYY68Zf8m12Q6iG2sS8zzrixSIBgBHhuR3peum0=\n  private key: (hidden)\n  listening port: 38506\n\npeer: Z0DRTdW4iGi7Zpnysa6ZhvVwUIIo0HUU+ph+/qXDRQM=\n  endpoint: 10.20.3.254:51820\n  allowed ips: 10.20.2.0/24, 10.20.4.1/32\n  latest handshake: 1 minute, 35 seconds ago\n  transfer: 13.89 KiB received, 34.61 KiB sent\n  persistent keepalive: every 25 seconds\n",
+    "suricata_version": "This is Suricata version 7.0.3 RELEASE\n"
+  }
+}

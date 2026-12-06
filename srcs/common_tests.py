@@ -91,7 +91,7 @@ def _match_signature(sid, before):
     import lab
     matched = []
     for _ in range(18):
-        matched = [v for v in lab.eve_alerts()[before:]
+        matched = [v for v in lab.eve_alerts(before)
                    if int(v.get('alert', {}).get('signature_id', -1)) == sid]
         if matched:
             break
@@ -103,15 +103,40 @@ def signature_tests(p, results, mode):
     import lab
     ip = p['hosts']['web']
     # Three benign controls prove normal HTTP, HTTPS and DNS remain available.
+    # Near-neighbor controls: these look like malicious indicators but aren't.
+    # S01's benign apostrophe is covered by S00 in lab.attack_tests().
     clean_cases = [
-        ('Q01', _curl('outside', f'http://{ip}:80/hello')),
-        ('Q02', _curl('outside', f'https://{ip}:443/hello')),
-        ('Q03', _dig('outside', ip, 'web.lab.test')),
+        ('Q01', lambda: _curl('outside', f'http://{ip}:80/.environment')),
+        ('Q02', lambda: _curl('outside', 'https://notbeacon.lab.test:443/hello',
+                             resolve=f'notbeacon.lab.test:443:{ip}')),
+        ('Q03', lambda: _call('outside', ['dig', '@' + ip, 'notexfil.lab.test',
+                                        'A', '+time=2', '+tries=1', '+noall', '+comments'])),
     ]
-    for ident, got in clean_cases:
-        normal = (ip in got.stdout.splitlines()) if ident == 'Q03' else (got.stdout.strip() == 'web')
-        lab.record(results, ident, got.returncode == 0 and normal,
-                   expected='ALLOW_COMMON_PROTOCOL', probe_rc=got.returncode)
+    for ident, send in clean_cases:
+        before = time.time()
+        got = send()
+        time.sleep(0.75)  # EVE is asynchronous; inspect both blocked and allowed alerts.
+        new_alerts = lab.eve_alerts(before)
+        # A SYN flood threshold can legitimately alert on the next innocent
+        # packet, even on this exact port. Here we measure the *targeted*
+        # app-layer signature only (dot-env, SNI or DNS exfil), not DoS volume.
+        port = {'Q01': 80, 'Q02': 443, 'Q03': 53}[ident]
+        target_sid = {'Q01': 1000012, 'Q02': 1000013, 'Q03': 1000011}[ident]
+        relevant_alerts = [
+            x for x in new_alerts
+            if x.get('src_ip') == p['hosts']['outside']
+            and x.get('dest_ip') == ip
+            and x.get('dest_port') == port
+            and x.get('alert', {}).get('signature_id') == target_sid
+        ]
+        normal = ('status: NXDOMAIN' in got.stdout) if ident == 'Q03' else (got.stdout.strip() == 'web')
+        lab.record(results, ident, got.returncode == 0 and normal and not relevant_alerts,
+                   expected='ALLOW_COMMON_PROTOCOL_NEAR_NEIGHBOR_NO_ALERT',
+                   probe_rc=got.returncode, checked_port=port, checked_signature_id=target_sid,
+                   observed_alert_sids=[x.get('alert', {}).get('signature_id') for x in relevant_alerts],
+                   other_port_alerts=[x.get('alert', {}).get('signature_id')
+                                      for x in new_alerts if x not in relevant_alerts],
+                   output=got.stdout.strip()[:120])
 
     cases = [
         ('Q04', 1000011, False,
@@ -126,7 +151,7 @@ def signature_tests(p, results, mode):
          lambda: _curl('outside', f'http://{ip}:80/hello', method='TRACE')),
     ]
     for ident, sid, blockable, send in cases:
-        before = len(lab.eve_alerts())
+        before = time.time()
         got = send()
         matches = _match_signature(sid, before)
         should_block = mode == 'ips' and blockable
